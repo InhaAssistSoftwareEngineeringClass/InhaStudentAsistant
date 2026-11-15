@@ -4,6 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>InhaAssist</title>
+  <meta name="theme-color" content="#0b4ea2">
+  <meta name="description" content="Find Inha University buildings and rooms in English">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="InhaAssist">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -16,12 +23,21 @@
   <main>
     <!-- S1: building search -->
     <form id="search-form" class="search" role="search" autocomplete="off">
-      <label for="search-input" class="sr-only">Building name or code</label>
+      <label for="search-input" class="sr-only">Building, or building and room from your timetable</label>
       <input id="search-input" name="q" type="search"
-             placeholder="e.g. 60th Anniversary, 60주년기념관, Hi-Tech"
+             placeholder="e.g. 60주년기념관 302, 2남301, Library"
              maxlength="60" data-testid="search-input">
       <button type="submit" data-testid="search-submit">Search</button>
     </form>
+
+    <!-- Saved and recent places -->
+    <div id="quick" class="quick" data-testid="quick" hidden>
+      <div id="saved-row" class="chip-row" hidden><span class="chip-label">★ Saved</span><span id="saved-chips"></span></div>
+      <div id="recent-row" class="chip-row" hidden><span class="chip-label">Recent</span><span id="recent-chips"></span></div>
+    </div>
+
+    <!-- Next class (from My classes) -->
+    <button id="next-class" type="button" class="next-class" data-testid="next-class" hidden></button>
 
     <p id="message" class="message" role="status" aria-live="polite" data-testid="message"></p>
     <ul id="choices" class="choices" data-testid="choices" hidden></ul>
@@ -31,11 +47,25 @@
     </section>
 
     <section id="building-card" class="card" data-testid="building-card" hidden>
-      <h2 id="building-name" data-testid="building-name"></h2>
+      <div class="card-head">
+        <h2 id="building-name" data-testid="building-name"></h2>
+        <button id="save-btn" type="button" class="star" aria-pressed="false" data-testid="save-btn">☆ Save</button>
+      </div>
       <p id="building-ko" class="ko"></p>
       <p id="building-houses" class="houses" data-testid="building-houses"></p>
       <p class="note" id="coord-note"></p>
       <button id="view-directory" type="button" data-testid="view-directory">View Directory</button>
+
+      <!-- Walking directions -->
+      <div class="directions" data-testid="directions">
+        <h3>Walk there</h3>
+        <div class="dir-buttons">
+          <a id="go-kakao" class="btn-link primary" target="_blank" rel="noopener noreferrer" data-testid="go-kakao">Kakao Map</a>
+          <a id="go-google" class="btn-link" target="_blank" rel="noopener noreferrer" data-testid="go-google">Google Maps</a>
+          <button id="locate" type="button" class="secondary" data-testid="locate">Show my location</button>
+        </div>
+        <p id="route-info" class="route-info" role="status" aria-live="polite" data-testid="route-info"></p>
+      </div>
     </section>
 
     <!-- S2: floor directory -->
@@ -50,10 +80,31 @@
       <ol id="floor-list" class="floors" data-testid="floor-list"></ol>
       <p id="dir-empty" class="message" data-testid="dir-empty" hidden></p>
     </section>
+
+    <!-- My classes: entered by the student, stored only on this phone -->
+    <details id="classes-panel" class="card classes" data-testid="classes-panel">
+      <summary><h2>My classes</h2><span class="sub">Add your timetable to see your next class</span></summary>
+      <form id="class-form" class="class-form" autocomplete="off" data-testid="class-form">
+        <label>Course <input id="c-name" required maxlength="40" placeholder="e.g. Software Engineering"></label>
+        <label>Day
+          <select id="c-day">
+            <option value="1">Mon</option><option value="2">Tue</option><option value="3">Wed</option>
+            <option value="4">Thu</option><option value="5">Fri</option><option value="6">Sat</option><option value="0">Sun</option>
+          </select>
+        </label>
+        <label>Start <input id="c-start" type="time" required value="09:00"></label>
+        <label>End <input id="c-end" type="time" required value="10:15"></label>
+        <label class="wide">Room from your timetable <input id="c-place" required maxlength="40" placeholder="e.g. 60주년기념관 302"></label>
+        <p id="class-error" class="message error" hidden></p>
+        <button type="submit" class="wide">Add class</button>
+      </form>
+      <ul id="class-list" class="class-list" data-testid="class-list"></ul>
+      <p class="note-small">Saved only on this phone. Nothing is sent anywhere.</p>
+    </details>
   </main>
 
   <footer class="foot">
-    Prototype for ISE4133 · Team 10 · Positions from Google Maps, not yet checked on campus. Some room lists are sample data.
+    Prototype for ISE4133 · Team 10 · Positions checked on campus by the team (Oct 2026). Some room lists are sample data.
   </footer>
 
   <!-- Leaflet from CDN; app.js falls back to a simple offline map if it fails to load. -->
@@ -61,5 +112,11 @@
   <script src="data/buildings.js"></script>
   <script src="src/search.js"></script>
   <script src="src/app.js"></script>
+  <script>
+    // Install as an app / work offline. Service workers only run on http(s), not file://.
+    if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    }
+  </script>
 </body>
 </html>

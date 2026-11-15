@@ -6,6 +6,18 @@
 
   var CAMPUS_CENTER = [37.4507, 126.6545];
   var current = null; // selected building
+
+  // Browser storage for per-phone conveniences (saved places, recent, my classes).
+  // It can be unavailable (private mode, blocked site data), so every access is guarded
+  // and the app works without it.
+  function load(key, fallback) {
+    try { var v = localStorage.getItem("inhaassist." + key); return v ? JSON.parse(v) : fallback; }
+    catch (e) { return fallback; }
+  }
+  function save(key, value) {
+    try { localStorage.setItem("inhaassist." + key, JSON.stringify(value)); } catch (e) {}
+  }
+  function byId(id) { for (var i = 0; i < BUILDINGS.length; i++) if (BUILDINGS[i].id === id) return BUILDINGS[i]; return null; }
   function hasLocation(b) { return b && typeof b.lat === "number" && typeof b.lng === "number"; }
   var PLACED = BUILDINGS.filter(hasLocation); // buildings that can be drawn on the map
   // South-west and north-east corners around all placed buildings (start view).
@@ -91,6 +103,7 @@
       m.on("zoomend", toggleLabels); toggleLabels();
 
       var NORMAL = { radius: 5, fillColor: "#0b4ea2" }, SELECTED = { radius: 9, fillColor: "#d92d20" };
+      var me = null;
       return {
         kind: "leaflet",
         pin: function (b) {
@@ -111,6 +124,16 @@
           }
           m.setView([b.lat, b.lng], 18);
           el.setAttribute("data-pinned", b.id);
+        },
+        // Blue "you are here" dot; zoom so both you and the building are visible.
+        showMe: function (lat, lng, b) {
+          if (me) me.remove();
+          me = L.circleMarker([lat, lng], {
+            radius: 8, color: "#ffffff", weight: 3, fillColor: "#1a73e8", fillOpacity: 1
+          }).addTo(m).bindTooltip("You are here", { direction: "bottom", offset: [0, 6] });
+          if (hasLocation(b)) m.fitBounds([[lat, lng], [b.lat, b.lng]], { padding: [40, 40], maxZoom: 18 });
+          else m.setView([lat, lng], 17);
+          el.setAttribute("data-me", "on");
         }
       };
     }
@@ -122,7 +145,8 @@
         var ok = hasLocation(b);
         drawFallback(el, ok ? b : null);
         el.setAttribute("data-pinned", ok ? b.id : "");
-      }
+      },
+      showMe: function () { el.setAttribute("data-me", "on"); }
     };
   }
 
@@ -161,8 +185,13 @@
   $("search-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var q = $("search-input").value;
-    var result = S.searchBuildings(q, BUILDINGS);
     clearChoices();
+
+    // A line copied from a timetable ("60주년기념관 302", "2남301") opens the room directly.
+    var line = S.parseScheduleLine(q, BUILDINGS);
+    if (line) { openRoom(line.building, line.room); return; }
+
+    var result = S.searchBuildings(q, BUILDINGS);
 
     if (result.status === "empty") {
       showMessage("Type a building name or code.", false);
@@ -192,8 +221,9 @@
       missing: "Map position not added yet.",
       approximate: "Pin position is approximate (not yet checked on campus).",
       map: "Pin placed from map imagery (not yet checked on campus).",
-      verified: ""
+      verified: "Position checked on campus."
     }[b.coordStatus] || "";
+    $("coord-note").className = "note" + (b.coordStatus === "verified" ? " ok" : "");
 
     // M2 open rule, decided: show a DISABLED button with a reason rather than hiding it,
     // so the user knows the feature exists but data is missing for this building.
@@ -206,6 +236,38 @@
       btn.textContent = "Data unavailable for this building";
     }
     $("directory").hidden = true;
+
+    // Walking directions
+    var links = S.directionsLinks(b);
+    var canRoute = hasLocation(b);
+    ["go-kakao", "go-google", "locate"].forEach(function (id) { $(id).hidden = !canRoute; });
+    if (canRoute) { $("go-kakao").href = links.kakao; $("go-google").href = links.google; }
+    setRouteInfo("", false);
+
+    // Saved / recent
+    updateStar();
+    recent = S.addRecent(recent, b.id, 5); save("recent", recent);
+    renderQuick();
+  }
+
+  // Open a building and go straight to a room from a timetable line.
+  function openRoom(b, room) {
+    selectBuilding(b);
+    var found = S.findRoom(b, room);
+    var floor = S.floorFromRoom(room);
+    var floorText = floor === null ? "" : (String(floor).charAt(0) === "B" ? "basement " + floor : "Floor " + floor);
+    if (found) {
+      openDirectory(room);
+      showMessage("Room " + found.room.number + " is on Floor " + found.floor + " of " + b.nameEn +
+        " (" + found.room.nameEn + ").", false);
+    } else if (S.hasDirectory(b)) {
+      openDirectory("");
+      showMessage("Room " + room + " is not in our list for " + b.nameEn + " yet." +
+        (floorText ? " Room numbers usually start with the floor, so look on " + floorText + "." : ""), false);
+    } else {
+      showMessage(b.nameEn + ": we have no floor list yet." +
+        (floorText ? " Room " + room + " is usually on " + floorText + " (the first digits are the floor)." : ""), false);
+    }
   }
 
   onMapSelect = function (b) { $("search-input").value = b.nameEn; selectBuilding(b); };
@@ -217,14 +279,17 @@
   }
 
   // ---------- S2: floor directory ----------
-  $("view-directory").addEventListener("click", function () {
+  $("view-directory").addEventListener("click", function () { openDirectory(""); });
+
+  function openDirectory(filter) {
     if (!current || !S.hasDirectory(current)) return;
     $("directory").hidden = false;
-    $("room-filter").value = "";
+    $("room-filter").value = filter || "";
     $("data-badge").textContent = { sample: "Sample data", partial: "Partial list" }[current.dataStatus] || "";
     renderDirectory();
-    $("directory").scrollIntoView({ behavior: "smooth", block: "start" });
-  });
+    var d = $("directory");
+    if (d.scrollIntoView) d.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   $("room-filter").addEventListener("input", renderDirectory);
 
@@ -244,6 +309,157 @@
     empty.hidden = floors.length > 0;
     empty.textContent = floors.length ? "" : "No room matches “" + q.trim() + "” in this building.";
   }
+
+  // ---------- Walking directions: my location ----------
+  function setRouteInfo(text, isError) {
+    var r = $("route-info");
+    r.textContent = text;
+    r.className = "route-info" + (isError ? " error" : "");
+  }
+
+  $("locate").addEventListener("click", function () {
+    var b = current;
+    if (!b || !hasLocation(b)) return;
+    if (!navigator.geolocation) { setRouteInfo("This browser cannot share your location.", true); return; }
+    if (!window.isSecureContext && location.protocol !== "file:") {
+      setRouteInfo("Location needs the online (https) version of the app.", true); return;
+    }
+    setRouteInfo("Finding your location…", false);
+    // Your position is used only on this phone to measure the distance; it is never sent anywhere.
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      var d = S.distanceMeters(me, b);
+      map.showMe(me.lat, me.lng, b);
+      if (d > 3000) {
+        setRouteInfo("You are " + S.formatDistance(d) + " away, outside the campus. Use Kakao Map or Google Maps for the route.", false);
+      } else {
+        setRouteInfo("About " + S.formatDistance(d) + " in a straight line, about " +
+          S.walkingMinutes(d) + " min walk. Use Kakao Map or Google Maps for the exact path.", false);
+      }
+    }, function (err) {
+      setRouteInfo(err && err.code === 1
+        ? "Location permission was denied. You can still use Kakao Map or Google Maps."
+        : "Could not get your location. Try again outdoors, or use Kakao Map or Google Maps.", true);
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+  });
+
+  // ---------- Saved and recent places ----------
+  var saved = (load("saved", []) || []).filter(byId);
+  var recent = (load("recent", []) || []).filter(byId);
+
+  function updateStar() {
+    var on = !!current && saved.indexOf(current.id) >= 0;
+    var btn = $("save-btn");
+    btn.textContent = on ? "★ Saved" : "☆ Save";
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.classList.toggle("on", on);
+  }
+
+  $("save-btn").addEventListener("click", function () {
+    if (!current) return;
+    saved = S.toggleSaved(saved, current.id); save("saved", saved);
+    updateStar(); renderQuick();
+  });
+
+  function chip(b) {
+    var c = document.createElement("button");
+    c.type = "button"; c.className = "chip";
+    c.textContent = b.shortEn || b.nameEn;
+    c.setAttribute("data-id", b.id);
+    c.addEventListener("click", function () { $("search-input").value = b.nameEn; selectBuilding(b); });
+    return c;
+  }
+
+  function renderQuick() {
+    var sv = saved.map(byId).filter(Boolean);
+    var rc = recent.filter(function (id) { return saved.indexOf(id) < 0; }).map(byId).filter(Boolean).slice(0, 4);
+    var sc = $("saved-chips"), rcEl = $("recent-chips");
+    sc.innerHTML = ""; rcEl.innerHTML = "";
+    sv.forEach(function (b) { sc.appendChild(chip(b)); });
+    rc.forEach(function (b) { rcEl.appendChild(chip(b)); });
+    $("saved-row").hidden = sv.length === 0;
+    $("recent-row").hidden = rc.length === 0;
+    $("quick").hidden = sv.length === 0 && rc.length === 0;
+  }
+
+  // ---------- My classes ----------
+  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var classes = load("classes", []) || [];
+
+  $("class-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var c = {
+      id: Date.now(),
+      name: $("c-name").value.trim(),
+      day: parseInt($("c-day").value, 10),
+      start: $("c-start").value,
+      end: $("c-end").value,
+      place: $("c-place").value.trim()
+    };
+    var err = $("class-error");
+    if (!c.name || !c.place || S.minutesOf(c.start) === null) { err.textContent = "Fill in the course, time and room."; err.hidden = false; return; }
+    if (S.minutesOf(c.end) !== null && S.minutesOf(c.end) <= S.minutesOf(c.start)) { err.textContent = "The end time must be after the start time."; err.hidden = false; return; }
+    if (!placeTarget(c.place)) { err.textContent = "We could not find “" + c.place + "”. Use a building name and room, e.g. 60주년기념관 302."; err.hidden = false; return; }
+    err.hidden = true;
+    classes.push(c); save("classes", classes);
+    $("c-name").value = ""; $("c-place").value = "";
+    renderClasses();
+  });
+
+  // A class's place can be "building room" or just a building.
+  function placeTarget(text) {
+    var line = S.parseScheduleLine(text, BUILDINGS);
+    if (line) return line;
+    var r = S.searchBuildings(text, BUILDINGS);
+    return r.status === "found" ? { building: r.matches[0], room: null } : null;
+  }
+
+  function goToClass(c) {
+    var t = placeTarget(c.place);
+    if (!t) return;
+    $("search-input").value = c.place;
+    if (t.room) openRoom(t.building, t.room); else selectBuilding(t.building);
+    var top = $("map-wrap");
+    if (top.scrollIntoView) top.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function renderClasses() {
+    var ul = $("class-list");
+    ul.innerHTML = "";
+    S.sortClasses(classes).forEach(function (c) {
+      var li = document.createElement("li");
+      var go = document.createElement("button");
+      go.type = "button"; go.className = "class-go";
+      var when = document.createElement("span"); when.className = "when";
+      when.textContent = DAYS[c.day] + " " + c.start + "–" + c.end;
+      var what = document.createElement("span"); what.className = "what";
+      what.textContent = c.name;
+      var where = document.createElement("span"); where.className = "where";
+      where.textContent = c.place;
+      go.appendChild(when); go.appendChild(what); go.appendChild(where);
+      go.addEventListener("click", function () { goToClass(c); });
+      var del = document.createElement("button");
+      del.type = "button"; del.className = "class-del"; del.setAttribute("aria-label", "Delete " + c.name);
+      del.textContent = "✕";
+      del.addEventListener("click", function () {
+        classes = classes.filter(function (x) { return x.id !== c.id; }); save("classes", classes); renderClasses();
+      });
+      li.appendChild(go); li.appendChild(del);
+      ul.appendChild(li);
+    });
+    renderNextClass();
+  }
+
+  function renderNextClass() {
+    var n = S.nextClass(classes, new Date());
+    var el = $("next-class");
+    if (!n) { el.hidden = true; return; }
+    el.hidden = false;
+    el.textContent = (n.onNow ? "Now: " : "Next class " + S.formatStartsIn(n.startsIn) + ": ") +
+      n.cls.name + " · " + n.cls.place + " ›";
+    el.onclick = function () { goToClass(n.cls); };
+  }
+  setInterval(renderNextClass, 60000);
 
   // ---------- helpers ----------
   function showMessage(text, isError) {
@@ -276,5 +492,8 @@
 
   // Initial state: show the campus with no pin selected.
   if (map.kind === "fallback") drawFallback($("map"), null);
+  renderQuick();
+  renderClasses();
+  if (classes.length) $("classes-panel").open = false;
   window.__inhaMapKind = map.kind; // read by e2e tests
 })();

@@ -13,7 +13,11 @@ fs.mkdirSync(out, { recursive: true });
 
 const offline = process.argv.includes("--offline"); // block CDN + tiles to test the fallback map
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+// Phone near the Inha main gate, so "Show my location" has a position to use.
+const page = await browser.newPage({
+  viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+  geolocation: { latitude: 37.4479, longitude: 126.6536 }, permissions: ["geolocation"]
+});
 if (offline) await page.route(/^https?:\/\//, (r) => r.abort());
 
 let failures = 0;
@@ -81,6 +85,78 @@ await check("Security: HTML in the search box is shown as text, not executed", a
   await page.waitForTimeout(300);
   expectEq(await page.evaluate(() => window.__xss), false, "script executed");
   expectEq(await page.locator("[data-testid=message] img").count(), 0, "img element injected");
+});
+
+// ---------- Final-demo features ----------
+await check("Schedule line '60주년기념관 302' opens the building at Room 302, Floor 3", async () => {
+  await search("60주년기념관 302");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B60", "pinned building");
+  expectEq(await page.isVisible("[data-testid=directory]"), true, "directory open");
+  const rooms = await page.$$eval("[data-testid=floor-list] [data-room]", (els) => els.map((e) => e.dataset.room));
+  expectEq(rooms.join(","), "302", "rooms shown");
+  const msg = await page.textContent("[data-testid=message]");
+  if (!msg.includes("Floor 3")) throw new Error("message was: " + msg);
+  await page.screenshot({ path: path.join(out, "f1-schedule-line.png") });
+});
+
+await check("Schedule line '2남301' finds Building #2 and says to look on Floor 3", async () => {
+  await search("2남301");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B2", "pinned building");
+  const msg = await page.textContent("[data-testid=message]");
+  if (!/Floor 3/.test(msg)) throw new Error("message was: " + msg);
+});
+
+await check("Walk there: Kakao and Google links point to the building", async () => {
+  await search("Hi-Tech Center");
+  const kakao = await page.getAttribute("[data-testid=go-kakao]", "href");
+  const google = await page.getAttribute("[data-testid=go-google]", "href");
+  if (!kakao.startsWith("https://map.kakao.com/link/to/")) throw new Error("kakao " + kakao);
+  if (!google.includes("travelmode=walking")) throw new Error("google " + google);
+});
+
+await check("Show my location gives distance and walking time", async () => {
+  await page.click("[data-testid=locate]");
+  await page.waitForFunction(() => /min walk|away/.test(document.querySelector("[data-testid=route-info]").textContent), null, { timeout: 5000 });
+  const info = await page.textContent("[data-testid=route-info]");
+  if (!/About \d+ m .* about \d+ min walk/.test(info)) throw new Error("route info: " + info);
+  expectEq(await page.getAttribute("[data-testid=map]", "data-me"), "on", "location shown on map");
+  await page.locator("[data-testid=building-card]").screenshot({ path: path.join(out, "f2-walk-there.png") });
+});
+
+await check("Save a place: star stays after reloading the page", async () => {
+  await page.click("[data-testid=save-btn]");
+  expectEq((await page.textContent("[data-testid=save-btn]")).trim(), "★ Saved", "star label");
+  await page.reload();
+  expectEq(await page.isVisible("[data-testid=quick]"), true, "saved row visible after reload");
+  const chips = await page.$$eval("#saved-chips .chip", (els) => els.map((e) => e.dataset.id));
+  if (!chips.includes("HT")) throw new Error("saved chips: " + chips);
+  await page.click("#saved-chips .chip[data-id=HT]");
+  expectEq(await page.textContent("[data-testid=building-name]"), "Inha Hi-Tech Center", "chip opens building");
+});
+
+await check("My classes: add a class, see it listed and as the next class", async () => {
+  await page.click("#classes-panel summary");
+  await page.fill("#c-name", "Software Engineering");
+  await page.selectOption("#c-day", "1");
+  await page.fill("#c-start", "10:30");
+  await page.fill("#c-end", "11:45");
+  await page.fill("#c-place", "60주년기념관 302");
+  await page.click("#class-form button[type=submit]");
+  expectEq(await page.locator("[data-testid=class-list] li").count(), 1, "classes listed");
+  expectEq(await page.isVisible("[data-testid=next-class]"), true, "next class banner");
+  const banner = await page.textContent("[data-testid=next-class]");
+  if (!banner.includes("Software Engineering")) throw new Error("banner: " + banner);
+  await page.screenshot({ path: path.join(out, "f3-my-classes.png"), fullPage: true });
+  await page.click("[data-testid=next-class]");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B60", "banner opens class room");
+});
+
+await check("My classes: an unknown room is refused with a clear message", async () => {
+  await page.fill("#c-name", "Mystery");
+  await page.fill("#c-place", "XYZ 999");
+  await page.click("#class-form button[type=submit]");
+  expectEq(await page.isVisible("#class-error"), true, "error shown");
+  expectEq(await page.locator("[data-testid=class-list] li").count(), 1, "still one class");
 });
 
 await check("Mobile: no horizontal scroll at 390px width", async () => {

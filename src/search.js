@@ -78,11 +78,161 @@
       .sort(function (a, z) { return a.floor - z.floor; });
   }
 
+  // ---------- Schedule lines: "60주년기념관 302", "2남301", "Hi-Tech 232" ----------
+
+  // True when the text is exactly one of a building's names or aliases.
+  function isExactBuildingName(text, buildings) {
+    var q = normalize(text);
+    return !!q && buildings.some(function (b) {
+      return namesOf(b).some(function (n) { return normalize(n) === q; });
+    });
+  }
+
+  // Split a timetable entry into building + room. The room is the last token:
+  // 2–4 digits with an optional letter before or after (302, 1205, B102, 502B).
+  // Returns { building, room } or null when the text is not "building + room".
+  function parseScheduleLine(text, buildings) {
+    var raw = String(text == null ? "" : text).trim();
+    if (!raw || isExactBuildingName(raw, buildings)) return null;
+    var m = raw.match(/^(.*?)[\s\-_.:#]*([A-Za-z]?\d{2,4}[A-Za-z]?)(?:\s*호)?$/);
+    if (!m || !m[1].trim()) return null;
+    var r = searchBuildings(m[1], buildings);
+    if (r.status !== "found") return null;
+    return { building: r.matches[0], room: m[2].toUpperCase() };
+  }
+
+  // Korean room numbers usually start with the floor: 302 -> 3, 1205 -> 12,
+  // B102 -> "B1" (basement). Returns null when it cannot tell.
+  function floorFromRoom(room) {
+    var s = String(room || "").toUpperCase();
+    var b = s.match(/^B(\d)/);
+    if (b) return "B" + b[1];
+    var d = s.match(/(\d{3,4})/);
+    if (!d) return null;
+    return parseInt(d[1].slice(0, d[1].length - 2), 10) || null;
+  }
+
+  // Find a room in a building's directory by its number (exact, case-insensitive).
+  function findRoom(building, room) {
+    if (!hasDirectory(building)) return null;
+    var want = normalize(room);
+    for (var i = 0; i < building.floors.length; i++) {
+      var f = building.floors[i];
+      for (var j = 0; j < f.rooms.length; j++) {
+        if (normalize(f.rooms[j].number) === want) return { floor: f.floor, room: f.rooms[j] };
+      }
+    }
+    return null;
+  }
+
+  // ---------- Directions ----------
+
+  // Straight-line distance in metres (haversine formula).
+  function distanceMeters(a, b) {
+    var R = 6371000, rad = Math.PI / 180;
+    var dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  // Walking time at about 80 m per minute (4.8 km/h). Paths are longer than the
+  // straight line, so the UI calls this "about". Minimum 1 minute.
+  function walkingMinutes(meters) {
+    return Math.max(1, Math.round(meters / 80));
+  }
+
+  // "120 m" or "1.4 km".
+  function formatDistance(meters) {
+    return meters < 1000 ? Math.round(meters / 10) * 10 + " m" : (meters / 1000).toFixed(1) + " km";
+  }
+
+  // Links that open walking directions to the building in a maps app or site.
+  function directionsLinks(b) {
+    return {
+      kakao: "https://map.kakao.com/link/to/" + encodeURIComponent(b.nameKo) + "," + b.lat + "," + b.lng,
+      google: "https://www.google.com/maps/dir/?api=1&destination=" + b.lat + "," + b.lng + "&travelmode=walking"
+    };
+  }
+
+  // ---------- Saved and recent places (lists of building ids) ----------
+
+  function toggleSaved(list, id) {
+    var l = (list || []).slice();
+    var i = l.indexOf(id);
+    if (i >= 0) l.splice(i, 1); else l.push(id);
+    return l;
+  }
+
+  // Most recent first, no duplicates, at most `max` entries.
+  function addRecent(list, id, max) {
+    var l = (list || []).filter(function (x) { return x !== id; });
+    l.unshift(id);
+    return l.slice(0, max || 5);
+  }
+
+  // ---------- My classes ----------
+  // A class: { id, name, day (0=Sun..6=Sat), start "HH:MM", end "HH:MM", place "60주년기념관 302" }
+
+  function minutesOf(hhmm) {
+    var m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
+    return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
+  }
+
+  // The class that is on now or comes next within the coming week.
+  // Returns { cls, startsIn (minutes, 0 if on now), onNow } or null.
+  function nextClass(classes, now) {
+    var nowMin = now.getDay() * 1440 + now.getHours() * 60 + now.getMinutes();
+    var best = null;
+    (classes || []).forEach(function (c) {
+      var s = minutesOf(c.start), e = minutesOf(c.end);
+      if (s === null || c.day == null) return;
+      var start = c.day * 1440 + s, end = c.day * 1440 + (e === null ? s + 75 : e);
+      var onNow = nowMin >= start && nowMin < end;
+      var diff = onNow ? 0 : (start - nowMin + 7 * 1440) % (7 * 1440);
+      if (!best || diff < best.startsIn) best = { cls: c, startsIn: diff, onNow: onNow };
+    });
+    return best;
+  }
+
+  // Classes ordered Monday→Sunday, then by start time.
+  function sortClasses(classes) {
+    return (classes || []).slice().sort(function (a, b) {
+      var da = (a.day + 6) % 7, db = (b.day + 6) % 7; // Monday first
+      return da - db || (minutesOf(a.start) || 0) - (minutesOf(b.start) || 0);
+    });
+  }
+
+  // "in 25 min", "in 2 h 5 min", "tomorrow", "in 3 days"
+  function formatStartsIn(min) {
+    if (min <= 0) return "now";
+    if (min < 60) return "in " + min + " min";
+    if (min < 24 * 60) {
+      var h = Math.floor(min / 60), m = min % 60;
+      return "in " + h + " h" + (m ? " " + m + " min" : "");
+    }
+    var d = Math.round(min / 1440);
+    return d <= 1 ? "tomorrow" : "in " + d + " days";
+  }
+
   var api = {
     normalize: normalize,
     searchBuildings: searchBuildings,
     filterDirectory: filterDirectory,
-    hasDirectory: hasDirectory
+    hasDirectory: hasDirectory,
+    parseScheduleLine: parseScheduleLine,
+    floorFromRoom: floorFromRoom,
+    findRoom: findRoom,
+    distanceMeters: distanceMeters,
+    walkingMinutes: walkingMinutes,
+    formatDistance: formatDistance,
+    directionsLinks: directionsLinks,
+    toggleSaved: toggleSaved,
+    addRecent: addRecent,
+    nextClass: nextClass,
+    sortClasses: sortClasses,
+    formatStartsIn: formatStartsIn,
+    minutesOf: minutesOf
   };
 
   if (typeof module !== "undefined" && module.exports) {
