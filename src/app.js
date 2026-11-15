@@ -723,26 +723,38 @@
 
   function showRoute(from, dest, startIsMe, startName) {
     var R = window.InhaRoute;
-    var route = R.routeBetween(from, dest, window.INHA_PATHS || { nodes: [], edges: [] });
+    var P = window.INHA_PATHS || { nodes: [], edges: [] };
+    var route = R.routeBetween(from, dest, P);
     map.drawRoute(route, startIsMe);
     var mins = S.walkingMinutes(route.meters);
+    var hasPaths = !!((P.pts && P.pts.length) || (P.nodes && P.nodes.length));
     if (route.viaPaths) {
-      setRouteInfo(S.formatDistance(route.meters) + " · about " + mins + " min walk along campus paths.", false, true);
+      setRouteInfo(S.formatDistance(route.meters) + " · about " + mins + " min walk along walkways and streets.", false, true);
+    } else if (route.short) {
+      setRouteInfo("About " + S.formatDistance(route.meters) + " · " + mins + " min. It is close: walk straight across " +
+        "(no mapped walkway joins these two places).", false, true);
     } else {
       setRouteInfo("About " + S.formatDistance(route.meters) + " · " + mins + " min (straight line). " +
-        (((window.INHA_PATHS || {}).nodes || []).length
-          ? "No drawn path reaches this start point, so follow the walkways you see."
-          : "Campus walkways have not been added to the app yet, so follow the paths you see."), false, true);
+        (hasPaths ? "No mapped walkway reaches this start point, so follow the paths you see."
+                  : "Walkways have not been added to the app yet, so follow the paths you see."), false, true);
     }
+    $("route-credit").hidden = !(route.viaPaths && P.source);
     var ol = $("route-steps");
     ol.innerHTML = "";
-    var steps = route.steps.slice(0, 8);
-    steps.forEach(function (st, i) {
+    // Long routes: keep the first steps, then say how far is left.
+    var steps = route.steps, MAX = 8;
+    steps.slice(0, MAX).forEach(function (st, i) {
       var li = document.createElement("li");
-      li.textContent = (i === 0 ? "From " + startName + ", head " : "Then ") + DIR_WORDS[st.dir] + " for about " +
-        (Math.round(st.meters / 10) * 10 || st.meters) + "\u00a0m";
+      li.textContent = (i === 0 ? "From " + startName + ", head " : "Then ") + DIR_WORDS[st.dir] +
+        (st.name ? " on " + st.name : "") + " for about " + (Math.round(st.meters / 10) * 10 || st.meters) + "\u00a0m";
       ol.appendChild(li);
     });
+    if (steps.length > MAX) {
+      var rest = steps.slice(MAX).reduce(function (m, st) { return m + st.meters; }, 0);
+      var more = document.createElement("li");
+      more.textContent = "Follow the blue line for the last " + S.formatDistance(rest);
+      ol.appendChild(more);
+    }
     var end = document.createElement("li");
     end.textContent = "Arrive at " + dest.nameEn;
     ol.appendChild(end);
@@ -766,9 +778,11 @@
     // Your position is used only on this phone to draw the route; it is never sent anywhere.
     navigator.geolocation.getCurrentPosition(function (pos) {
       var me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      if (S.distanceMeters(me, dest) > 3000) {
+      var P = window.INHA_PATHS || {};
+      var near = P.bounds ? window.InhaRoute.covers(P, me) : S.distanceMeters(me, dest) <= 3000;
+      if (!near) {
         setRouteInfo("You are " + S.formatDistance(S.distanceMeters(me, dest)) +
-          " from campus. Use Kakao Map or Google Maps below to get here first.", false);
+          " from campus, outside the area the app has walkways for. Use Kakao Map or Google Maps below (they include buses and the subway).", false);
         return;
       }
       showRoute(me, dest, true, "your location");

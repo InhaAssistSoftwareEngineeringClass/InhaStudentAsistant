@@ -44,10 +44,12 @@ and pins still work.
 - **Campus map** with English labels for all 24 places (satellite view, no API key).
 - **Floor directory** with a room filter (S2).
 - **Walk there**: the route is drawn **inside InhaAssist** from your location or from any other
-  building, with distance, walking time and simple steps ("head east for about 310 m"). It uses
-  the campus walkways in `data/paths.js` and Dijkstra's shortest-path algorithm (`src/route.js`),
-  works offline and needs no API key. Your position stays on your phone. Kakao Map / Google Maps
-  links remain as an alternative.
+  building, with distance, walking time and simple steps ("head west on Inha-ro for about 120 m").
+  It uses about 7,500 walkway and street points from OpenStreetMap around campus (Inha Univ.
+  Station, Yonghyeon, Juan; `data/paths.js`) and Dijkstra's shortest-path algorithm
+  (`src/route.js`). Footpaths are preferred over busy roads. Works offline, needs no API key, and
+  your position stays on your phone. From farther away, the Kakao Map / Google Maps links give
+  bus and subway directions.
 - **Saved and recent places** for one-tap access.
 - **My classes**: type a few letters of a course name or number and pick it from the suggestions;
   the day, times and room are filled in for you, and every weekly meeting is added in one tap.
@@ -55,16 +57,20 @@ and pins still work.
   your phone; no portal login.
 - **Install as an app / works offline** when opened from the online (https) version.
 
-## Drawing the campus walkways
+## Walkway data (OpenStreetMap)
 
-Routes follow the walkways in `data/paths.js`. Until they are drawn, the app shows a dashed
-straight line and says so.
+Routes follow the walkways and streets in `data/paths.js`, exported from OpenStreetMap
+(© OpenStreetMap contributors, ODbL; the app shows this credit under every route).
 
-1. Open `tools/draw-paths.html` in a browser (internet needed for the satellite map).
-2. Click along each walkway; put a point at every corner and every junction. Click an existing
-   point to join it, or click on a line to branch off it. **End line** / `Esc` stops a line.
-3. Draw only where people can walk (gates, paths, squares), not through buildings.
-4. **Download paths.js**, replace `data/paths.js`, run `npm test`.
+To update them (for example after fixing a missing campus path on openstreetmap.org):
+
+1. Open **overpass-turbo.eu**, replace the query with the one at the top of
+   `tools/osm-to-paths.mjs`, click **Run**, then **Export → GeoJSON → download**.
+2. `node tools/osm-to-paths.mjs export.geojson > data/paths.js`
+3. `npm test`
+
+`tools/draw-paths.html` can still be used to draw a small set of paths by hand (its file uses
+the simple `{ nodes, edges }` format, which `src/route.js` also reads).
 
 ## Put it online (GitHub Pages)
 
@@ -78,7 +84,7 @@ Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 51 unit tests: search, suggestions, courses, timetable lines, routes, directory, classes, data
+npm test                     # 55 unit tests: search, suggestions, courses, timetable lines, routes, directory, classes, data
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium
 npm run e2e                  # acceptance criteria in a phone-sized browser, saves screenshots
