@@ -34,6 +34,13 @@ and pins still work.
 - **Paste a timetable line** such as `60주년기념관 302`, `2남301` or `Hi-Tech 232`: the app opens the
   building and jumps to the room. If the room is not in our list yet, it tells you the likely floor
   (Korean room numbers start with the floor: 302 → Floor 3).
+- **Courses and professors** for the two English-taught majors (Integrated System Engineering and
+  International Business & Trade, 2026 Fall, 66 courses, 21 professors). Search by course number
+  (`ISE4133`), title (`software eng`) or professor (`kabir`, `정민오`): the course card shows days,
+  times and rooms, pins the classroom on the map, opens the room, and adds the course to *My classes*
+  in one tap. Portal room codes work everywhere: `M-224` (M Building = Center for Continuing
+  Education), `6-326`, `9-203`, `5E116A`, `60주년-808`. A **Courses** panel lists every course by
+  major and year. Times assume period 1 starts at 9:00 and periods are 30 minutes (to confirm).
 - **Campus map** with English labels for all 24 places (satellite view, no API key).
 - **Floor directory** with a room filter (S2).
 - **Walk there**: the route is drawn **inside InhaAssist** from your location or from any other
@@ -69,7 +76,7 @@ Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 41 unit tests: search, suggestions, timetable lines, routes, directory, classes, data
+npm test                     # 51 unit tests: search, suggestions, courses, timetable lines, routes, directory, classes, data
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium
 npm run e2e                  # acceptance criteria in a phone-sized browser, saves screenshots
