@@ -152,3 +152,98 @@ test("Data: no two buildings share an alias (avoids wrong pins)", () => {
     }
   }
 });
+
+// ================= Final-demo features =================
+const S = require("../src/search.js");
+
+// ---------- Schedule-line search ----------
+test("Schedule line: building + room in many timetable formats", () => {
+  const cases = [
+    ["60주년기념관 302", "B60", "302"], ["60주년기념관302", "B60", "302"], ["60주년기념관-302", "B60", "302"],
+    ["2남301", "B2", "301"], ["2남 301", "B2", "301"], ["5동-305", "B5", "305"],
+    ["하이테크센터 232", "HT", "232"], ["Hi-Tech 232", "HT", "232"],
+    ["60th Anniversary Hall 302", "B60", "302"], ["Center for Continuing Education 221", "CCE", "221"],
+    ["김현태 인하드림센터 502B", "DREAM", "502B"], ["본관 204호", "MAIN", "204"]
+  ];
+  for (const [q, id, room] of cases) {
+    const r = S.parseScheduleLine(q, BUILDINGS);
+    assert.ok(r, q);
+    assert.equal(r.building.id, id, q);
+    assert.equal(r.room, room, q);
+  }
+});
+
+test("Schedule line: plain building names and unknown text are not treated as building + room", () => {
+  for (const q of ["60th Anniversary Hall", "Library", "Building #2", "2호관", "XYZ99", "Building 22", "", "302"]) {
+    assert.equal(S.parseScheduleLine(q, BUILDINGS), null, q);
+  }
+});
+
+test("Floor from room number: 302 -> 3, 1205 -> 12, B102 -> B1, 502B -> 5", () => {
+  assert.equal(S.floorFromRoom("302"), 3);
+  assert.equal(S.floorFromRoom("1205"), 12);
+  assert.equal(S.floorFromRoom("B102"), "B1");
+  assert.equal(S.floorFromRoom("502B"), 5);
+  assert.equal(S.floorFromRoom("99"), null);
+});
+
+test("Find a room in the directory, or null when it is not listed", () => {
+  assert.deepEqual(S.findRoom(byId("B60"), "302").floor, 3);
+  assert.equal(S.findRoom(byId("DREAM"), "502b").room.nameEn, "Global Education Center");
+  assert.equal(S.findRoom(byId("B60"), "999"), null);
+  assert.equal(S.findRoom(byId("LIB"), "101"), null);
+});
+
+// ---------- Directions ----------
+test("Directions: distance, walking time and map links", () => {
+  const main = byId("MAIN"), ht = byId("HT");
+  const d = S.distanceMeters(main, ht);
+  assert.ok(d > 100 && d < 600, `Main -> Hi-Tech ${d} m`);
+  assert.equal(S.walkingMinutes(400), 5);
+  assert.equal(S.walkingMinutes(10), 1);
+  assert.equal(S.formatDistance(347), "350 m");
+  assert.equal(S.formatDistance(1420), "1.4 km");
+  const links = S.directionsLinks(ht);
+  assert.ok(links.kakao.startsWith("https://map.kakao.com/link/to/"));
+  assert.ok(links.kakao.includes(encodeURIComponent("하이테크센터")));
+  assert.ok(links.google.includes(`destination=${ht.lat},${ht.lng}`) && links.google.includes("travelmode=walking"));
+});
+
+// ---------- Saved and recent ----------
+test("Saved places toggle on and off; recent keeps newest first, no duplicates, max 5", () => {
+  assert.deepEqual(S.toggleSaved([], "B60"), ["B60"]);
+  assert.deepEqual(S.toggleSaved(["B60", "HT"], "B60"), ["HT"]);
+  let r = [];
+  for (const id of ["A", "B", "C", "A", "D", "E", "F"]) r = S.addRecent(r, id, 5);
+  assert.deepEqual(r, ["F", "E", "D", "A", "C"]);
+});
+
+// ---------- My classes ----------
+test("Next class: on now, later today, and wrapping to next week", () => {
+  const classes = [
+    { id: 1, name: "Software Eng.", day: 1, start: "10:30", end: "11:45", place: "60주년기념관 302" }, // Mon
+    { id: 2, name: "Calculus", day: 3, start: "09:00", end: "10:15", place: "2남301" }                 // Wed
+  ];
+  const mon1100 = new Date(2026, 10, 16, 11, 0);   // Mon 16 Nov 2026 11:00
+  let n = S.nextClass(classes, mon1100);
+  assert.equal(n.cls.id, 1); assert.equal(n.onNow, true); assert.equal(n.startsIn, 0);
+
+  const mon0800 = new Date(2026, 10, 16, 8, 0);
+  n = S.nextClass(classes, mon0800);
+  assert.equal(n.cls.id, 1); assert.equal(n.startsIn, 150);
+
+  const thu1200 = new Date(2026, 10, 19, 12, 0);   // after both -> next Monday
+  n = S.nextClass(classes, thu1200);
+  assert.equal(n.cls.id, 1); assert.equal(S.formatStartsIn(n.startsIn), "in 4 days");
+
+  assert.equal(S.nextClass([], mon0800), null);
+  assert.equal(S.formatStartsIn(25), "in 25 min");
+  assert.equal(S.formatStartsIn(125), "in 2 h 5 min");
+});
+
+test("Classes are listed Monday to Sunday, then by start time", () => {
+  const sorted = S.sortClasses([
+    { day: 0, start: "10:00" }, { day: 3, start: "09:00" }, { day: 1, start: "13:00" }, { day: 1, start: "09:00" }
+  ]);
+  assert.deepEqual(sorted.map((c) => c.day + "@" + c.start), ["1@09:00", "1@13:00", "3@09:00", "0@10:00"]);
+});

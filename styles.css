@@ -12,6 +12,7 @@
   --radius: 10px;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; } /* elements below set display, which would override hidden */
 html, body { margin: 0; }
 body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
@@ -60,6 +61,7 @@ button:disabled { background: #c9d0d8; color: #4a5562; cursor: not-allowed; }
 .ko { margin: 2px 0 6px; color: var(--muted); }
 .houses { margin: 0 0 6px; font-size: .9rem; }
 .note { margin: 0 0 10px; font-size: .85rem; color: var(--warn-ink); }
+.note.ok { color: #1a7f37; }
 
 .dir-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .badge { font-size: .75rem; background: var(--warn-bg); color: var(--warn-ink); padding: 3px 8px; border-radius: 999px; }
@@ -87,6 +89,70 @@ button:disabled { background: #c9d0d8; color: #4a5562; cursor: not-allowed; }
 #map.labels-compact .bldg-label .nm { display: none; }          /* numbers only */
 #map.labels-compact .bldg-label:not(.selected) { font-size: 10px; padding: 0 3px; border-radius: 4px; }
 #map.labels-compact .bldg-label.selected .nm { display: inline; } /* except the selected one */
+
+/* Saved and recent places */
+.quick { margin: 10px 0 0; display: grid; gap: 6px; }
+.chip-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.chip-row > span:last-child { display: flex; gap: 6px; }
+.chip-label { flex: none; font-size: .8rem; color: var(--muted); min-width: 4.2em; }
+.chip {
+  flex: none; min-height: 36px; padding: 6px 12px; border-radius: 999px; font-weight: 600; font-size: .85rem;
+  background: var(--surface); color: var(--brand); border: 1px solid var(--line); white-space: nowrap;
+}
+
+/* Next class banner */
+.next-class {
+  display: block; width: 100%; margin-top: 10px; text-align: left;
+  background: #e8f0fb; color: #0b3a78; border: 1px solid #b9cfee; font-weight: 600;
+}
+
+/* Building card header with Save */
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.star {
+  flex: none; min-height: 36px; padding: 6px 12px; font-size: .9rem;
+  background: var(--surface); color: var(--brand); border: 1px solid var(--brand);
+}
+.star.on { background: #fff6d6; border-color: #e0b100; color: #6b5200; }
+
+/* Walking directions */
+.directions { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.directions h3 { margin: 0 0 8px; font-size: 1rem; }
+.dir-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-link {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; padding: 10px 14px; border-radius: var(--radius);
+  font-weight: 600; text-decoration: none;
+  border: 1px solid var(--brand); color: var(--brand); background: var(--surface);
+}
+.btn-link.primary { background: #fee500; border-color: #fee500; color: #191919; } /* Kakao yellow */
+button.secondary { background: var(--surface); color: var(--brand); border: 1px solid var(--brand); }
+.route-info { margin: 8px 0 0; font-size: .9rem; min-height: 1.2em; }
+.route-info.error { color: var(--err-ink); }
+
+/* My classes */
+.classes summary { cursor: pointer; list-style: none; }
+.classes summary::-webkit-details-marker { display: none; }
+.classes summary h2 { display: inline; }
+.classes summary h2::after { content: " ▾"; color: var(--muted); font-size: .9rem; }
+.classes[open] summary h2::after { content: " ▴"; }
+.classes .sub { display: block; font-size: .85rem; color: var(--muted); margin-top: 2px; }
+.class-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.class-form label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+.class-form .wide, .class-form label:first-child { grid-column: 1 / -1; }
+.class-form input, .class-form select {
+  font-size: 16px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink); min-width: 0; width: 100%;
+}
+.class-list { list-style: none; padding: 0; margin: 12px 0 0; }
+.class-list li { display: flex; gap: 6px; border-top: 1px solid var(--line); padding: 8px 0; }
+.class-go {
+  flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; text-align: left;
+  background: transparent; color: var(--ink); padding: 6px 4px; font-weight: 400;
+}
+.class-go .when { font-weight: 700; color: var(--brand); white-space: nowrap; }
+.class-go .where { grid-column: 2; color: var(--muted); font-size: .85rem; }
+.class-del { background: transparent; color: var(--muted); padding: 6px 10px; min-width: 44px; }
+.note-small { font-size: .8rem; color: var(--muted); margin: 8px 0 0; }
 
 /* Offline fallback map (used when Leaflet/tiles cannot load) */
 .fallback-map { width: 100%; height: 100%; display: block; }

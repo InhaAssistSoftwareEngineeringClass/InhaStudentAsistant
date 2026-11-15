@@ -25,12 +25,34 @@ most reliable way to run it is a local server: `python3 -m http.server 8080`, th
 http://localhost:8080. Without internet, the app draws a simple offline sketch so search
 and pins still work.
 
+## Features
+
+- **Search** a building in English or Korean, by official name, map number, alias or wing code (2남, 5서).
+- **Paste a timetable line** such as `60주년기념관 302`, `2남301` or `Hi-Tech 232`: the app opens the
+  building and jumps to the room. If the room is not in our list yet, it tells you the likely floor
+  (Korean room numbers start with the floor: 302 → Floor 3).
+- **Campus map** with English labels for all 24 places (satellite view, no API key).
+- **Floor directory** with a room filter (S2).
+- **Walk there**: walking directions in Kakao Map or Google Maps, and *Show my location* for the
+  distance and walking time. Your position stays on your phone.
+- **Saved and recent places** for one-tap access.
+- **My classes**: add your timetable by hand and see your next class at the top. Stored only on
+  your phone; no portal login.
+- **Install as an app / works offline** when opened from the online (https) version.
+
+## Put it online (GitHub Pages)
+
+Repository owner: **Settings → Pages → Build and deployment → Source: Deploy from a branch →
+Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
+`https://jiki007.github.io/InhaStudentAsistant/`. Open that link on a phone and use
+**Share → Add to Home Screen** (iPhone) or **Install app** (Android Chrome).
+
 ## Test
 
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 19 unit tests for search, directory filter and data checks
+npm test                     # 27 unit tests: search, timetable lines, directory, directions, classes, data
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium
 npm run e2e                  # acceptance criteria in a phone-sized browser, saves screenshots
