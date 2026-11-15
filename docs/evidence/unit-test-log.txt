@@ -1,23 +1,320 @@
-# npm test — 2026-10-16T09:24:12Z — node v22.22.0
-ok 1 - S1-AC1: '60th Anniversary' finds 60th Anniversary Hall
-ok 2 - S1-AC1 (added): Korean name '60주년기념관' from the schedule finds the same building
-ok 3 - S1-AC1: case, spaces and hyphens do not matter
-ok 4 - S1-AC1: every building is reachable by its English and Korean name
-ok 5 - S1-AC2: unrecognized code 'XYZ99' returns not-found
-ok 6 - S1: empty or whitespace query returns empty (no error shown)
-ok 7 - S1: ambiguous query 'Building' returns a list to choose from
-ok 8 - S2-AC1: directory lists floors bottom-to-top, every room has an English name
-ok 9 - S2-AC2: filter '302' shows only room 302 on floor 3
-ok 10 - S2-AC2: filter with no match returns an empty list
-ok 11 - S2 rule: building without floor data has no directory
-ok 12 - Data: ids unique; every position is inside the Inha campus area
-ok 13 - Data: the 24 numbered places of the official campus map are listed, numbers unique
-ok 14 - S1: wing codes from schedules find the building ('2남' -> Building \#2, '5서' -> Building \#5)
-ok 15 - S1: official English map names work ('West Building' = 서호관, 'Student Center' = 학생회관)
-ok 16 - S2: real rooms from the campus map can be filtered ('502B' -> Global Education Center, 5F)
-ok 17 - S1: a building without a map position is still found by search
-ok 18 - Data: every building has a position, and no two are within 10 m (catches copy-paste mistakes)
-ok 19 - Data: no two buildings share an alias (avoids wrong pins)
-# tests 19
-# pass 19
+
+> inha-assist@0.1.0 test
+> node --test test/search.test.js test/route.test.js test/courses.test.js
+
+TAP version 13
+# Subtest: Data: both majors loaded, ids unique, every course has a professor and a time
+ok 1 - Data: both majors loaded, ids unique, every course has a professor and a time
+  ---
+  duration_ms: 1.475437
+  type: 'test'
+  ...
+# Subtest: Data: every room code points to a building that exists and has a map position
+ok 2 - Data: every room code points to a building that exists and has a map position
+  ---
+  duration_ms: 2.84991
+  type: 'test'
+  ...
+# Subtest: Time: periods become clock times (period 1 = 09:00, 30 min each)
+ok 3 - Time: periods become clock times (period 1 = 09:00, 30 min each)
+  ---
+  duration_ms: 0.87242
+  type: 'test'
+  ...
+# Subtest: Time: two rooms in one course ('… (6-326) /WEDWED13,… (9-203)')
+ok 4 - Time: two rooms in one course ('… (6-326) /WEDWED13,… (9-203)')
+  ---
+  duration_ms: 0.209838
+  type: 'test'
+  ...
+# Subtest: Time: '5E116A' is Building \#5 East wing room 116A; 'CEL0(WEB)' is online
+ok 5 - Time: '5E116A' is Building \#5 East wing room 116A; 'CEL0(WEB)' is online
+  ---
+  duration_ms: 0.131625
+  type: 'test'
+  ...
+# Subtest: Search courses by number, title (shortened or misspelled) and professor
+ok 6 - Search courses by number, title (shortened or misspelled) and professor
+  ---
+  duration_ms: 17.832747
+  type: 'test'
+  ...
+# Subtest: Search professors: one name, shared first names, Korean name
+ok 7 - Search professors: one name, shared first names, Korean name
+  ---
+  duration_ms: 8.196516
+  type: 'test'
+  ...
+# Subtest: Add a course to My classes: one entry per day, place understood by the room search
+ok 8 - Add a course to My classes: one entry per day, place understood by the room search
+  ---
+  duration_ms: 2.434433
+  type: 'test'
+  ...
+# Subtest: Courses by major and year
+ok 9 - Courses by major and year
+  ---
+  duration_ms: 0.410763
+  type: 'test'
+  ...
+# Subtest: Graph: edges are two-way with lengths in metres
+ok 10 - Graph: edges are two-way with lengths in metres
+  ---
+  duration_ms: 1.35791
+  type: 'test'
+  ...
+# Subtest: Dijkstra picks the shorter of two ways (A-B-C-E, not A-F-G-E)
+ok 11 - Dijkstra picks the shorter of two ways (A-B-C-E, not A-F-G-E)
+  ---
+  duration_ms: 1.153066
+  type: 'test'
+  ...
+# Subtest: Dijkstra: an unconnected point is unreachable
+ok 12 - Dijkstra: an unconnected point is unreachable
+  ---
+  duration_ms: 0.310652
+  type: 'test'
+  ...
+# Subtest: Route follows the paths and is longer than the straight line
+ok 13 - Route follows the paths and is longer than the straight line
+  ---
+  duration_ms: 0.967018
+  type: 'test'
+  ...
+# Subtest: No path data: straight line, marked as not via paths
+ok 14 - No path data: straight line, marked as not via paths
+  ---
+  duration_ms: 0.414786
+  type: 'test'
+  ...
+# Subtest: Start far from every path (outside campus): straight line
+ok 15 - Start far from every path (outside campus): straight line
+  ---
+  duration_ms: 0.216717
+  type: 'test'
+  ...
+# Subtest: Compass directions
+ok 16 - Compass directions
+  ---
+  duration_ms: 0.252217
+  type: 'test'
+  ...
+# Subtest: Real data file loads and every edge joins two existing points
+ok 17 - Real data file loads and every edge joins two existing points
+  ---
+  duration_ms: 0.699398
+  type: 'test'
+  ...
+# Subtest: S1-AC1: '60th Anniversary' finds 60th Anniversary Hall
+ok 18 - S1-AC1: '60th Anniversary' finds 60th Anniversary Hall
+  ---
+  duration_ms: 3.050632
+  type: 'test'
+  ...
+# Subtest: S1-AC1 (added): Korean name '60주년기념관' from the schedule finds the same building
+ok 19 - S1-AC1 (added): Korean name '60주년기념관' from the schedule finds the same building
+  ---
+  duration_ms: 0.624178
+  type: 'test'
+  ...
+# Subtest: S1-AC1: case, spaces and hyphens do not matter
+ok 20 - S1-AC1: case, spaces and hyphens do not matter
+  ---
+  duration_ms: 3.616648
+  type: 'test'
+  ...
+# Subtest: S1-AC1: every building is reachable by its English and Korean name
+ok 21 - S1-AC1: every building is reachable by its English and Korean name
+  ---
+  duration_ms: 49.885283
+  type: 'test'
+  ...
+# Subtest: S1-AC2: unrecognized code 'XYZ99' returns not-found
+ok 22 - S1-AC2: unrecognized code 'XYZ99' returns not-found
+  ---
+  duration_ms: 0.648641
+  type: 'test'
+  ...
+# Subtest: S1: empty or whitespace query returns empty (no error shown)
+ok 23 - S1: empty or whitespace query returns empty (no error shown)
+  ---
+  duration_ms: 0.102722
+  type: 'test'
+  ...
+# Subtest: S1: ambiguous query 'Building' returns a list to choose from
+ok 24 - S1: ambiguous query 'Building' returns a list to choose from
+  ---
+  duration_ms: 0.611791
+  type: 'test'
+  ...
+# Subtest: S2-AC1: directory lists floors bottom-to-top, every room has an English name
+ok 25 - S2-AC1: directory lists floors bottom-to-top, every room has an English name
+  ---
+  duration_ms: 0.912486
+  type: 'test'
+  ...
+# Subtest: S2-AC2: filter '302' shows only room 302 on floor 3
+ok 26 - S2-AC2: filter '302' shows only room 302 on floor 3
+  ---
+  duration_ms: 0.291978
+  type: 'test'
+  ...
+# Subtest: S2-AC2: filter with no match returns an empty list
+ok 27 - S2-AC2: filter with no match returns an empty list
+  ---
+  duration_ms: 0.33041
+  type: 'test'
+  ...
+# Subtest: S2 rule: building without floor data has no directory
+ok 28 - S2 rule: building without floor data has no directory
+  ---
+  duration_ms: 0.126647
+  type: 'test'
+  ...
+# Subtest: Data: ids unique; every position is inside the Inha campus area
+ok 29 - Data: ids unique; every position is inside the Inha campus area
+  ---
+  duration_ms: 0.181097
+  type: 'test'
+  ...
+# Subtest: Data: the 24 numbered places of the official campus map are listed, numbers unique
+ok 30 - Data: the 24 numbered places of the official campus map are listed, numbers unique
+  ---
+  duration_ms: 0.114808
+  type: 'test'
+  ...
+# Subtest: S1: wing codes from schedules find the building ('2남' -> Building \#2, '5서' -> Building \#5)
+ok 31 - S1: wing codes from schedules find the building ('2남' -> Building \#2, '5서' -> Building \#5)
+  ---
+  duration_ms: 1.838687
+  type: 'test'
+  ...
+# Subtest: S1: official English map names work ('West Building' = 서호관, 'Student Center' = 학생회관)
+ok 32 - S1: official English map names work ('West Building' = 서호관, 'Student Center' = 학생회관)
+  ---
+  duration_ms: 1.863065
+  type: 'test'
+  ...
+# Subtest: S2: real rooms from the campus map can be filtered ('502B' -> Global Education Center, 5F)
+ok 33 - S2: real rooms from the campus map can be filtered ('502B' -> Global Education Center, 5F)
+  ---
+  duration_ms: 0.098667
+  type: 'test'
+  ...
+# Subtest: S1: a building without a map position is still found by search
+ok 34 - S1: a building without a map position is still found by search
+  ---
+  duration_ms: 0.629719
+  type: 'test'
+  ...
+# Subtest: Data: every building has a position, and no two are within 10 m (catches copy-paste mistakes)
+ok 35 - Data: every building has a position, and no two are within 10 m (catches copy-paste mistakes)
+  ---
+  duration_ms: 0.404732
+  type: 'test'
+  ...
+# Subtest: Data: no two buildings share an alias (avoids wrong pins)
+ok 36 - Data: no two buildings share an alias (avoids wrong pins)
+  ---
+  duration_ms: 0.259753
+  type: 'test'
+  ...
+# Subtest: Schedule line: building + room in many timetable formats
+ok 37 - Schedule line: building + room in many timetable formats
+  ---
+  duration_ms: 5.195032
+  type: 'test'
+  ...
+# Subtest: Schedule line: plain building names and unknown text are not treated as building + room
+ok 38 - Schedule line: plain building names and unknown text are not treated as building + room
+  ---
+  duration_ms: 1.788764
+  type: 'test'
+  ...
+# Subtest: Floor from room number: 302 -> 3, 1205 -> 12, B102 -> B1, 502B -> 5
+ok 39 - Floor from room number: 302 -> 3, 1205 -> 12, B102 -> B1, 502B -> 5
+  ---
+  duration_ms: 0.230921
+  type: 'test'
+  ...
+# Subtest: Find a room in the directory, or null when it is not listed
+ok 40 - Find a room in the directory, or null when it is not listed
+  ---
+  duration_ms: 0.130456
+  type: 'test'
+  ...
+# Subtest: Directions: distance, walking time and map links
+ok 41 - Directions: distance, walking time and map links
+  ---
+  duration_ms: 0.178786
+  type: 'test'
+  ...
+# Subtest: Saved places toggle on and off; recent keeps newest first, no duplicates, max 5
+ok 42 - Saved places toggle on and off; recent keeps newest first, no duplicates, max 5
+  ---
+  duration_ms: 0.178607
+  type: 'test'
+  ...
+# Subtest: Next class: on now, later today, and wrapping to next week
+ok 43 - Next class: on now, later today, and wrapping to next week
+  ---
+  duration_ms: 0.44348
+  type: 'test'
+  ...
+# Subtest: Classes are listed Monday to Sunday, then by start time
+ok 44 - Classes are listed Monday to Sunday, then by start time
+  ---
+  duration_ms: 0.284315
+  type: 'test'
+  ...
+# Subtest: Suggestions: a few letters already list the right building first
+ok 45 - Suggestions: a few letters already list the right building first
+  ---
+  duration_ms: 2.284733
+  type: 'test'
+  ...
+# Subtest: Suggestions: several matches are all offered (e.g. 'dorm', 'bui', 'inha')
+ok 46 - Suggestions: several matches are all offered (e.g. 'dorm', 'bui', 'inha')
+  ---
+  duration_ms: 2.001786
+  type: 'test'
+  ...
+# Subtest: Search: words can be shortened and in any order ('anniv hall', 'build 5', 'center student')
+ok 47 - Search: words can be shortened and in any order ('anniv hall', 'build 5', 'center student')
+  ---
+  duration_ms: 2.963071
+  type: 'test'
+  ...
+# Subtest: Search: small spelling mistakes still find the building (marked as a guess)
+ok 48 - Search: small spelling mistakes still find the building (marked as a guess)
+  ---
+  duration_ms: 3.126397
+  type: 'test'
+  ...
+# Subtest: Search: numbers must match exactly, and nonsense finds nothing
+ok 49 - Search: numbers must match exactly, and nonsense finds nothing
+  ---
+  duration_ms: 1.805172
+  type: 'test'
+  ...
+# Subtest: Edit distance counts swaps as one mistake
+ok 50 - Edit distance counts swaps as one mistake
+  ---
+  duration_ms: 0.084789
+  type: 'test'
+  ...
+# Subtest: Schedule line: course numbers and partial-word matches are not rooms ('ISE4133', 'IS 4133')
+ok 51 - Schedule line: course numbers and partial-word matches are not rooms ('ISE4133', 'IS 4133')
+  ---
+  duration_ms: 1.67357
+  type: 'test'
+  ...
+1..51
+# tests 51
+# suites 0
+# pass 51
 # fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 341.8959

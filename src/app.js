@@ -609,6 +609,7 @@
     renderClasses();
     updateAddButton(c);
     showMessage(added ? "Added " + c.title + " to My classes (" + added + " time" + (added > 1 ? "s" : "") + " a week)." : "Already in My classes.", false);
+    return added;
   }
 
   function showProfessor(name) {
@@ -821,8 +822,147 @@
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var classes = load("classes", []) || [];
 
+  // Course box: suggestions while typing; choosing one fills in the day, times and room.
+  var cName = $("c-name"), cSug = $("c-suggest"), cItems = [], cActive = -1, cBlur = null;
+  var picked = null; // { course, entries } while the form holds a chosen course's times
+
+  function renderClassSuggest() {
+    var q = cName.value;
+    cItems = []; cActive = -1;
+    if (!C || !CD || q.trim().length < 2) { hideClassSuggest(); return; }
+    cItems = C.searchCourses(q, CD, 6).map(function (x) { return x.course; });
+    if (!cItems.length) { hideClassSuggest(); return; }
+    cSug.innerHTML = cItems.map(function (c, i) {
+      var when = courseWhen(c);
+      return '<li id="csug-' + i + '" class="opt course" role="option" aria-selected="false" data-i="' + i + '">' +
+        '<span class="no">📘</span><span class="txt"><span class="en">' + highlight(c.title, q) + '</span>' +
+        '<span class="sub">' + escapeHtml(c.id) + " · " + escapeHtml(c.professors.join(", ")) + (when ? " · " + escapeHtml(when) : "") + "</span></span></li>";
+    }).join("");
+    cSug.hidden = false;
+    cName.setAttribute("aria-expanded", "true");
+  }
+
+  function hideClassSuggest() {
+    cSug.hidden = true; cSug.innerHTML = ""; cItems = []; cActive = -1;
+    cName.setAttribute("aria-expanded", "false");
+    cName.removeAttribute("aria-activedescendant");
+  }
+
+  function setClassActive(i) {
+    var opts = cSug.querySelectorAll(".opt");
+    if (!opts.length) return;
+    cActive = (i + opts.length) % opts.length;
+    for (var k = 0; k < opts.length; k++) {
+      opts[k].classList.toggle("active", k === cActive);
+      opts[k].setAttribute("aria-selected", k === cActive ? "true" : "false");
+    }
+    cName.setAttribute("aria-activedescendant", "csug-" + cActive);
+    if (opts[cActive].scrollIntoView) opts[cActive].scrollIntoView({ block: "nearest" });
+  }
+
+  function slotText(b) {
+    var bld = byId(b.buildingId);
+    return C.DAY_NAMES[b.dayIdx] + " " + b.start + "–" + b.end + " · " +
+      (b.label || (bld ? (bld.shortEn || bld.nameEn) : b.roomCode)) + (b.wing ? " · " + b.wing : "") +
+      " · Room " + b.room + " (" + b.roomCode + ")";
+  }
+
+  function pickClassCourse(c) {
+    hideClassSuggest();
+    $("class-error").hidden = true; $("class-ok").hidden = true;
+    var entries = C.toClasses(c, CD), t = C.parseTime(c.time, CD);
+    cName.value = c.code + " " + c.title;
+    var box = $("c-picked");
+    box.innerHTML = "";
+    var head = document.createElement("div"); head.className = "head";
+    var title = document.createElement("b"); title.textContent = c.id + " · " + c.professors.join(", ");
+    var clear = document.createElement("button"); clear.type = "button"; clear.className = "clear"; clear.textContent = "Clear";
+    clear.addEventListener("click", function () { cName.value = ""; $("c-place").value = ""; unpickClassCourse(); cName.focus(); });
+    head.appendChild(title); head.appendChild(clear); box.appendChild(head);
+    if (!entries.length) {
+      picked = null;
+      var w = document.createElement("p"); w.className = "warn";
+      w.textContent = t.online ? "This course is online, so it has no classroom or class times to add."
+                               : "No class times are listed for this course. Fill in the day, time and room yourself.";
+      box.appendChild(w);
+      box.hidden = false;
+      $("class-submit").textContent = "Add class";
+      return;
+    }
+    // Fill the form with the first meeting; all meetings are added together.
+    var first = entries[0];
+    $("c-day").value = String(first.day);
+    $("c-start").value = first.start;
+    $("c-end").value = first.end;
+    $("c-place").value = first.place;
+    picked = { course: c, entries: entries };
+    var ul = document.createElement("ul");
+    t.blocks.forEach(function (b) {
+      var li = document.createElement("li"); li.textContent = slotText(b); ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    if (inClasses(c)) {
+      var p = document.createElement("p"); p.className = "warn"; p.textContent = "This course is already in My classes.";
+      box.appendChild(p);
+    }
+    box.hidden = false;
+    $("class-submit").textContent = entries.length > 1 ? "Add all " + entries.length + " class times" : "Add class";
+  }
+
+  function unpickClassCourse() {
+    picked = null;
+    $("c-picked").hidden = true; $("c-picked").innerHTML = "";
+    $("class-submit").textContent = "Add class";
+  }
+
+  cName.addEventListener("input", function () {
+    clearTimeout(cBlur);
+    if (picked || !$("c-picked").hidden) unpickClassCourse();
+    $("class-ok").hidden = true;
+    renderClassSuggest();
+  });
+  cName.addEventListener("focus", function () { if (!picked && cName.value.trim()) renderClassSuggest(); });
+  cName.addEventListener("keydown", function (e) {
+    if (cSug.hidden) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setClassActive(cActive + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setClassActive(cActive - 1); }
+    else if (e.key === "Enter" && cActive >= 0) { e.preventDefault(); pickClassCourse(cItems[cActive]); }
+    else if (e.key === "Escape") { hideClassSuggest(); }
+  });
+  cSug.addEventListener("mousedown", function (e) {
+    var li = e.target.closest ? e.target.closest(".opt") : null;
+    if (!li) return;
+    e.preventDefault();
+    pickClassCourse(cItems[parseInt(li.getAttribute("data-i"), 10)]);
+  });
+  cName.addEventListener("blur", function () {
+    clearTimeout(cBlur);
+    cBlur = setTimeout(function () { if (document.activeElement !== cName) hideClassSuggest(); }, 150);
+  });
+  // Changing the day, time or room by hand turns the form back into a single, hand-made class.
+  ["c-day", "c-start", "c-end", "c-place"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      if (!picked) return;
+      var f = picked.entries[0];
+      if ($("c-day").value !== String(f.day) || $("c-start").value !== f.start ||
+          $("c-end").value !== f.end || $("c-place").value.trim() !== f.place) unpickClassCourse();
+    });
+  });
+
   $("class-form").addEventListener("submit", function (e) {
     e.preventDefault();
+    hideClassSuggest();
+    var ok = $("class-ok");
+    if (picked) {
+      var pc = picked.course, n = addCourseToClasses(pc);
+      $("class-error").hidden = true;
+      ok.textContent = n ? "Added " + pc.title + ": " + picked.entries.map(function (x) { return DAYS[x.day] + " " + x.start; }).join(", ") + "."
+                         : pc.title + " is already in My classes.";
+      ok.hidden = false;
+      cName.value = ""; $("c-place").value = "";
+      unpickClassCourse();
+      return;
+    }
     var c = {
       id: Date.now(),
       name: $("c-name").value.trim(),
@@ -832,12 +972,14 @@
       place: $("c-place").value.trim()
     };
     var err = $("class-error");
+    ok.hidden = true;
     if (!c.name || !c.place || S.minutesOf(c.start) === null) { err.textContent = "Fill in the course, time and room."; err.hidden = false; return; }
     if (S.minutesOf(c.end) !== null && S.minutesOf(c.end) <= S.minutesOf(c.start)) { err.textContent = "The end time must be after the start time."; err.hidden = false; return; }
     if (!placeTarget(c.place)) { err.textContent = "We could not find “" + c.place + "”. Use a building name and room, e.g. 60주년기념관 302."; err.hidden = false; return; }
     err.hidden = true;
     classes.push(c); save("classes", classes);
     $("c-name").value = ""; $("c-place").value = "";
+    ok.textContent = "Added " + c.name + ": " + DAYS[c.day] + " " + c.start + "."; ok.hidden = false;
     renderClasses();
   });
 

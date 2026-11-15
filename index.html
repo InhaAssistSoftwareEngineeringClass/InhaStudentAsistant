@@ -136,7 +136,15 @@
     <details id="classes-panel" class="card classes" data-testid="classes-panel">
       <summary><h2>My classes</h2><span class="sub">Add your timetable to see your next class</span></summary>
       <form id="class-form" class="class-form" autocomplete="off" data-testid="class-form">
-        <label>Course <input id="c-name" required maxlength="40" placeholder="e.g. Software Engineering"></label>
+        <div class="wide c-course">
+          <label for="c-name">Course</label>
+          <div class="search-box">
+            <input id="c-name" required maxlength="60" placeholder="Type a course name or number, e.g. softw"
+                   role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="c-suggest" data-testid="c-name">
+            <ul id="c-suggest" class="suggest" role="listbox" aria-label="Course suggestions" data-testid="c-suggest" hidden></ul>
+          </div>
+          <div id="c-picked" class="c-picked" data-testid="c-picked" hidden></div>
+        </div>
         <label>Day
           <select id="c-day">
             <option value="1">Mon</option><option value="2">Tue</option><option value="3">Wed</option>
@@ -147,7 +155,8 @@
         <label>End <input id="c-end" type="time" required value="10:15"></label>
         <label class="wide">Room from your timetable <input id="c-place" required maxlength="40" placeholder="e.g. 60주년기념관 302"></label>
         <p id="class-error" class="message error" hidden></p>
-        <button type="submit" class="wide">Add class</button>
+        <p id="class-ok" class="message ok wide" role="status" data-testid="class-ok" hidden></p>
+        <button type="submit" class="wide" id="class-submit" data-testid="class-submit">Add class</button>
       </form>
       <ul id="class-list" class="class-list" data-testid="class-list"></ul>
       <p class="note-small">Saved only on this phone. Nothing is sent anywhere.</p>
