@@ -59,12 +59,18 @@
       <!-- Walking directions -->
       <div class="directions" data-testid="directions">
         <h3>Walk there</h3>
-        <div class="dir-buttons">
-          <a id="go-kakao" class="btn-link primary" target="_blank" rel="noopener noreferrer" data-testid="go-kakao">Kakao Map</a>
-          <a id="go-google" class="btn-link" target="_blank" rel="noopener noreferrer" data-testid="go-google">Google Maps</a>
-          <button id="locate" type="button" class="secondary" data-testid="locate">Show my location</button>
+        <div class="route-row">
+          <label for="route-from" class="route-label">From</label>
+          <select id="route-from" class="route-from" data-testid="route-from">
+            <option value="me">📍 My location</option>
+          </select>
+          <button id="show-route" type="button" data-testid="show-route">Show route</button>
         </div>
         <p id="route-info" class="route-info" role="status" aria-live="polite" data-testid="route-info"></p>
+        <ol id="route-steps" class="route-steps" data-testid="route-steps" hidden></ol>
+        <p class="other-apps">Or open in
+          <a id="go-kakao" target="_blank" rel="noopener noreferrer" data-testid="go-kakao">Kakao Map</a> ·
+          <a id="go-google" target="_blank" rel="noopener noreferrer" data-testid="go-google">Google Maps</a></p>
       </div>
     </section>
 
@@ -110,6 +116,8 @@
   <!-- Leaflet from CDN; app.js falls back to a simple offline map if it fails to load. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="data/buildings.js"></script>
+  <script src="data/paths.js"></script>
+  <script src="src/route.js"></script>
   <script src="src/search.js"></script>
   <script src="src/app.js"></script>
   <script>
