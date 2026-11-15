@@ -19,7 +19,7 @@ PASS Courses panel: IBT Year 1 list, tap a course to open it
 PASS Schedule line '60주년기념관 302' opens the building at Room 302, Floor 3
 PASS Schedule line '2남301' finds Building #2 and says to look on Floor 3
 PASS Walk there: Kakao and Google links point to the building
-PASS Route from my location: drawn in the app (straight line while no paths are drawn)
+PASS Route from my location: drawn in the app along the mapped walkways
 PASS Route from another building follows the campus paths
 PASS Save a place: star stays after reloading the page
 PASS My classes: add a class, see it listed and as the next class

@@ -222,42 +222,27 @@ await check("Walk there: Kakao and Google links point to the building", async ()
   if (!google.includes("travelmode=walking")) throw new Error("google " + google);
 });
 
-await check("Route from my location: drawn in the app (straight line while no paths are drawn)", async () => {
+await check("Route from my location: drawn in the app along the mapped walkways", async () => {
   await page.selectOption("[data-testid=route-from]", "me");
   await page.click("[data-testid=show-route]");
   await page.waitForFunction(() => /min/.test(document.querySelector("[data-testid=route-info]").textContent), null, { timeout: 5000 });
   const info = await page.textContent("[data-testid=route-info]");
-  const kind = await page.getAttribute("[data-testid=map]", "data-route");
-  const paths = await page.evaluate(() => (window.INHA_PATHS.nodes || []).length);
-  if (paths === 0) {
-    expectEq(kind, "straight", "route kind without path data");
-    if (!/straight line/.test(info)) throw new Error("info: " + info);
-  } else if (!["paths", "straight"].includes(kind)) throw new Error("no route drawn");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-route"), "paths", "route kind");
+  if (!/along walkways and streets/.test(info)) throw new Error("info: " + info);
   expectEq(await page.getAttribute("[data-testid=map]", "data-me"), "on", "start is my location");
+  expectEq(await page.isVisible("[data-testid=route-credit]"), true, "OpenStreetMap credit shown");
   const steps = await page.$$eval("[data-testid=route-steps] li", (els) => els.map((e) => e.textContent));
   if (!steps.length || !/Arrive at Inha Hi-Tech Center/.test(steps[steps.length - 1])) throw new Error("steps: " + steps);
 });
-
 await check("Route from another building follows the campus paths", async () => {
-  // A small test path network: Main Building -> corner -> Hi-Tech Center.
-  await page.evaluate(() => {
-    window.INHA_PATHS = {
-      nodes: [{ id: "a", lat: 37.44944, lng: 126.65425 }, { id: "b", lat: 37.44944, lng: 126.65770 },
-              { id: "c", lat: 37.45060, lng: 126.65770 }],
-      edges: [["a", "b"], ["b", "c"]]
-    };
-  });
   await page.selectOption("[data-testid=route-from]", "MAIN");
   await page.click("[data-testid=show-route]");
   expectEq(await page.getAttribute("[data-testid=map]", "data-route"), "paths", "route kind");
   const info = await page.textContent("[data-testid=route-info]");
-  if (!/along campus paths/.test(info)) throw new Error("info: " + info);
+  if (!/^\d+ m · about \d+ min walk along walkways and streets\.$/.test(info)) throw new Error("info: " + info);
   const steps = await page.$$eval("[data-testid=route-steps] li", (els) => els.map((e) => e.textContent));
-  const joined = steps.join(" / ");
-  // Along the test path: east first (Main Building -> corner), then north (corner -> Hi-Tech Center)
-  if (!/^From Main Building, head /.test(steps[0]) || !/east for about 3\d0\sm.*north/.test(joined)) throw new Error("steps: " + joined);
+  if (!/^From Main Building, head (north|east|south|west)/.test(steps[0]) || steps.length < 3) throw new Error("steps: " + steps.join(" / "));
   await page.locator("[data-testid=building-card]").screenshot({ path: path.join(out, "f2-walk-there.png") });
-  await page.evaluate(() => { window.INHA_PATHS = { nodes: [], edges: [] }; });
 });
 
 await check("Save a place: star stays after reloading the page", async () => {

@@ -1,12 +1,16 @@
 /*
  * InhaAssist walking routes on campus (no DOM, no network).
  *
- * The campus walkways are a graph: points (nodes) joined by straight path
- * segments (edges), drawn by the team with tools/draw-paths.html and stored in
- * data/paths.js. To route from A to B:
+ * The walkways are a graph: points (nodes) joined by straight segments (edges).
+ * data/paths.js holds them, either in the compact OpenStreetMap format made by
+ * tools/osm-to-paths.mjs ({ origin, pts, edges, classes, names }) or as drawn with
+ * tools/draw-paths.html ({ nodes: [{ id, lat, lng }], edges: [[idA, idB]] }).
+ * To route from A to B:
  *   1. A and B are joined to their nearest path points (a short walk onto the path),
- *   2. Dijkstra's algorithm finds the shortest way through the path network,
- *   3. the result is a list of [lat, lng] points to draw, plus its length.
+ *   2. Dijkstra's algorithm finds the best way through the network: footpaths count
+ *      as their length, busy roads count a little longer, so quiet walkways win,
+ *   3. the result is a list of [lat, lng] points to draw, its length, and steps
+ *      with street names where the map has them.
  * Without path data (or when A or B is far from any path) the route is the
  * straight line, and the result says so, so the app can label it honestly.
  *
@@ -23,52 +27,114 @@
     return 2 * R * Math.asin(Math.sqrt(h));
   }
 
-  // Adjacency list { id: [{ to, w }] } with edge weights in metres.
+  // How much longer each kind of way "feels" than its length (index = class in the data).
+  // footpath, steps, street, road, main road
+  var CLASS_COST = [1, 1.15, 1.05, 1.15, 1.3];
+
+  // Adjacency list { id: [{ to, w, c, n }] }: w = metres, c = cost, n = street name.
+  // Built once per data object (the OpenStreetMap network has thousands of points).
   function buildGraph(paths) {
-    var nodes = {}, adj = {};
-    ((paths && paths.nodes) || []).forEach(function (n) { nodes[n.id] = n; adj[n.id] = []; });
-    ((paths && paths.edges) || []).forEach(function (e) {
-      var a = nodes[e[0]], b = nodes[e[1]];
+    if (paths && paths.__graph) return paths.__graph;
+    var nodes = {}, adj = {}, list = [];
+    function add(id, lat, lng) { var n = { id: id, lat: lat, lng: lng }; nodes[id] = n; adj[id] = []; list.push(n); }
+    function link(a, b, cls, name) {
       if (!a || !b || a === b) return;
-      var w = dist(a, b);
-      adj[a.id].push({ to: b.id, w: w });
-      adj[b.id].push({ to: a.id, w: w });
-    });
-    return { nodes: nodes, adj: adj };
+      var w = dist(a, b), c = w * (CLASS_COST[cls] || 1);
+      adj[a.id].push({ to: b.id, w: w, c: c, n: name || "" });
+      adj[b.id].push({ to: a.id, w: w, c: c, n: name || "" });
+    }
+    if (paths && paths.pts) {
+      var o = paths.origin || [0, 0], pts = paths.pts, ed = paths.edges || [], names = paths.names || [];
+      for (var i = 0; i + 1 < pts.length; i += 2) add(String(i / 2), o[0] + pts[i] / 1e6, o[1] + pts[i + 1] / 1e6);
+      for (var j = 0; j + 3 < ed.length; j += 4) link(nodes[ed[j]], nodes[ed[j + 1]], ed[j + 2], names[ed[j + 3]]);
+    } else {
+      ((paths && paths.nodes) || []).forEach(function (n) { add(n.id, n.lat, n.lng); });
+      ((paths && paths.edges) || []).forEach(function (e) { link(nodes[e[0]], nodes[e[1]], e[2] || 0, e[3] || ""); });
+    }
+    var g = { nodes: nodes, adj: adj, list: list };
+    if (paths && Object.defineProperty && list.length) {
+      try { Object.defineProperty(paths, "__graph", { value: g, enumerable: false }); } catch (e) { /* frozen */ }
+    }
+    return g;
   }
 
-  // Dijkstra's shortest path. Returns { path: [ids], meters } or null if unreachable.
-  // A simple array scan is fast enough for a campus-sized graph (hundreds of nodes).
-  function shortestPath(graph, start, goal) {
-    var distTo = {}, prev = {}, done = {}, open = [start];
-    distTo[start] = 0;
-    while (open.length) {
-      var bi = 0;
-      for (var i = 1; i < open.length; i++) if (distTo[open[i]] < distTo[open[bi]]) bi = i;
-      var u = open.splice(bi, 1)[0];
+  // Small binary heap of [cost, id] for Dijkstra.
+  function Heap() { this.a = []; }
+  Heap.prototype.push = function (x) {
+    var a = this.a; a.push(x);
+    for (var i = a.length - 1; i > 0;) {
+      var p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break;
+      var t = a[p]; a[p] = a[i]; a[i] = t; i = p;
+    }
+  };
+  Heap.prototype.pop = function () {
+    var a = this.a, top = a[0], last = a.pop();
+    if (a.length) {
+      a[0] = last;
+      for (var i = 0;;) {
+        var l = 2 * i + 1, r = l + 1, m = i;
+        if (l < a.length && a[l][0] < a[m][0]) m = l;
+        if (r < a.length && a[r][0] < a[m][0]) m = r;
+        if (m === i) break;
+        var t = a[m]; a[m] = a[i]; a[i] = t; i = m;
+      }
+    }
+    return top;
+  };
+
+  // Dijkstra from several start points (each with a starting cost) until the cheapest
+  // goal is settled. goals: { id: extra cost to finish from there }.
+  // Returns { path: [ids], cost, meters, names: [street name per segment] } or null.
+  function search(graph, sources, goals) {
+    var cost = {}, prev = {}, prevEdge = {}, done = {}, h = new Heap(), left = Object.keys(goals).length;
+    var best = null;
+    sources.forEach(function (s) {
+      if (!(s.id in graph.adj)) return;
+      if (!(s.id in cost) || s.cost < cost[s.id]) { cost[s.id] = s.cost; prev[s.id] = null; h.push([s.cost, s.id]); }
+    });
+    while (h.a.length) {
+      var top = h.pop(), u = top[1];
       if (done[u]) continue;
       done[u] = true;
-      if (u === goal) break;
-      (graph.adj[u] || []).forEach(function (e) {
-        var nd = distTo[u] + e.w;
-        if (!(e.to in distTo) || nd < distTo[e.to]) {
-          distTo[e.to] = nd; prev[e.to] = u; open.push(e.to);
-        }
-      });
+      if (best && top[0] >= best.total) break;
+      if (u in goals) {
+        var total = cost[u] + goals[u];
+        if (!best || total < best.total) best = { id: u, total: total };
+        if (--left === 0) break;
+      }
+      var es = graph.adj[u];
+      for (var i = 0; i < es.length; i++) {
+        var e = es[i], nc = cost[u] + e.c;
+        if (!(e.to in cost) || nc < cost[e.to]) { cost[e.to] = nc; prev[e.to] = u; prevEdge[e.to] = e; h.push([nc, e.to]); }
+      }
     }
-    if (!(goal in distTo)) return null;
-    var path = [goal];
-    while (path[0] !== start) path.unshift(prev[path[0]]);
-    return { path: path, meters: distTo[goal] };
+    if (!best) return null;
+    var path = [best.id], names = [], meters = 0;
+    while (prev[path[0]] !== null && prev[path[0]] !== undefined) {
+      var ed = prevEdge[path[0]];
+      meters += ed.w; names.unshift(ed.n);
+      path.unshift(prev[path[0]]);
+    }
+    return { path: path, cost: cost[best.id], meters: meters, names: names, total: best.total };
+  }
+
+  // Shortest path between two points of the graph. Returns { path: [ids], meters } or null.
+  function shortestPath(graph, start, goal) {
+    var goals = {}; goals[goal] = 0;
+    var r = search(graph, [{ id: start, cost: 0 }], goals);
+    return r ? { path: r.path, meters: r.meters, names: r.names } : null;
   }
 
   // The k path points closest to p, within maxMeters.
   function nearestNodes(graph, p, k, maxMeters) {
-    return Object.keys(graph.nodes)
-      .map(function (id) { return { id: id, d: dist(p, graph.nodes[id]) }; })
-      .filter(function (x) { return x.d <= maxMeters; })
-      .sort(function (a, b) { return a.d - b.d; })
-      .slice(0, k);
+    var out = [], dLat = maxMeters / 111000;
+    for (var i = 0; i < graph.list.length; i++) {
+      var n = graph.list[i];
+      if (Math.abs(n.lat - p.lat) > dLat) continue; // quick reject before the exact distance
+      var d = dist(p, n);
+      if (d <= maxMeters) out.push({ id: n.id, d: d });
+    }
+    return out.sort(function (a, b) { return a.d - b.d; }).slice(0, k);
   }
 
   // Compass direction from a to b, e.g. "north-east".
@@ -80,21 +146,41 @@
     return ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][Math.round(deg / 45) % 8];
   }
 
-  // Merge consecutive legs that go roughly the same way into simple steps:
-  // [{ dir: "north-east", meters: 120 }, ...]
-  function stepsOf(points) {
+  // Merge the route into simple steps: [{ dir: "north-east", meters: 120, name: "Inha-ro" }, ...]
+  // names[i] is the street name of the leg from points[i] to points[i+1] ("" if none).
+  // Legs on the same named street become one step; unnamed legs merge while they keep
+  // the same direction.
+  function stepsOf(points, names) {
     var steps = [];
     for (var i = 1; i < points.length; i++) {
       var a = { lat: points[i - 1][0], lng: points[i - 1][1] }, b = { lat: points[i][0], lng: points[i][1] };
       var d = dist(a, b);
       if (d < 1) continue;
-      var dir = bearingName(a, b);
+      var name = (names && names[i - 1]) || "", dir = bearingName(a, b);
       var last = steps[steps.length - 1];
-      if (last && last.dir === dir) last.meters += d; else steps.push({ dir: dir, meters: d });
+      if (last && ((name && last.name === name) || (!name && !last.name && last.dir === dir))) {
+        last.meters += d; last.to = b;
+      } else steps.push({ dir: dir, meters: d, name: name, from: a, to: b });
     }
-    // fold tiny wiggles (< 15 m) into the previous step
-    return steps.filter(function (s, i) { return i === 0 || s.meters >= 15; })
-      .map(function (s) { return { dir: s.dir, meters: Math.round(s.meters) }; });
+    steps.forEach(function (s) { if (s.name) s.dir = bearingName(s.from, s.to); });
+    // fold tiny wiggles (< 15 m) into the step before
+    var out = [];
+    steps.forEach(function (s, i) {
+      if (i > 0 && s.meters < 15 && out.length) { out[out.length - 1].meters += s.meters; return; }
+      out.push(s);
+    });
+    return out.map(function (s) { return { dir: s.dir, meters: Math.round(s.meters), name: s.name }; });
+  }
+
+  // Is p inside the area the walkway data covers (with a small margin)?
+  function covers(paths, p) {
+    var b = paths && paths.bounds;
+    if (!b) {
+      var g = buildGraph(paths);
+      return g.list.length > 0 && nearestNodes(g, p, 1, 300).length > 0;
+    }
+    var m = 0.002; // about 200 m
+    return p.lat >= b[0][0] - m && p.lat <= b[1][0] + m && p.lng >= b[0][1] - m && p.lng <= b[1][1] + m;
   }
 
   function straight(from, to) {
@@ -106,36 +192,38 @@
   function routeBetween(from, to, paths, opts) {
     var snap = (opts && opts.snapMeters) || 120;
     var g = buildGraph(paths);
-    if (!Object.keys(g.nodes).length) return straight(from, to);
+    if (!g.list.length) return straight(from, to);
 
-    var starts = nearestNodes(g, from, 3, snap), ends = nearestNodes(g, to, 3, snap);
+    var starts = nearestNodes(g, from, 6, snap), ends = nearestNodes(g, to, 6, snap);
     if (!starts.length || !ends.length) return straight(from, to);
 
-    var best = null;
-    starts.forEach(function (s) {
-      ends.forEach(function (e) {
-        var sp = shortestPath(g, s.id, e.id);
-        if (!sp) return;
-        // Walking off the paths (onto and off the network) counts 3x, so the route joins
-        // the nearest path instead of cutting across buildings and lawns.
-        var cost = OFF_PATH * s.d + sp.meters + OFF_PATH * e.d;
-        var total = s.d + sp.meters + e.d;
-        if (!best || cost < best.cost) best = { cost: cost, total: total, path: sp.path };
-      });
-    });
-    // No connected way, or the path detour is absurd compared with the straight line.
+    // Walking off the paths (onto and off the network) counts 3x, so the route joins
+    // the nearest path instead of cutting across buildings and lawns.
+    var goals = {};
+    ends.forEach(function (e) { goals[e.id] = OFF_PATH * e.d; });
+    var r = search(g, starts.map(function (s) { return { id: s.id, cost: OFF_PATH * s.d }; }), goals);
+    if (!r) return straight(from, to);
+    var s0 = starts.filter(function (s) { return s.id === r.path[0]; })[0];
+    var e0 = ends.filter(function (e) { return e.id === r.path[r.path.length - 1]; })[0];
+    var total = s0.d + r.meters + e0.d;
+
+    // Walking straight across (counted 3x, like any walk off the paths) is the better choice
+    // when the mapped paths only go a long way round, e.g. two buildings side by side.
     var direct = dist(from, to);
-    if (!best || (direct < 40 && best.total > direct * 3)) return straight(from, to);
+    if (OFF_PATH * direct <= r.total || (direct < 40 && total > direct * 3)) {
+      var st = straight(from, to); st.short = true; return st;
+    }
 
     var pts = [[from.lat, from.lng]];
-    best.path.forEach(function (id) { pts.push([g.nodes[id].lat, g.nodes[id].lng]); });
+    r.path.forEach(function (id) { pts.push([g.nodes[id].lat, g.nodes[id].lng]); });
     pts.push([to.lat, to.lng]);
-    return { points: pts, meters: best.total, viaPaths: true, steps: stepsOf(pts) };
+    var names = [""].concat(r.names, [""]);
+    return { points: pts, meters: total, viaPaths: true, steps: stepsOf(pts, names) };
   }
 
   var api = {
     buildGraph: buildGraph, shortestPath: shortestPath, nearestNodes: nearestNodes,
-    routeBetween: routeBetween, bearingName: bearingName, stepsOf: stepsOf, dist: dist
+    routeBetween: routeBetween, bearingName: bearingName, stepsOf: stepsOf, dist: dist, covers: covers
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.InhaRoute = api;

@@ -63,9 +63,64 @@ test("Compass directions", () => {
   assert.equal(R.bearingName(p(0, 0), p(-5, -5)), "south-west");
 });
 
-test("Real data file loads and every edge joins two existing points", () => {
+test("Quiet footpath beats a main road that is only a little shorter", () => {
+  // S -> T: main road straight (100 units), footpath with a small bend (about 104 units)
+  const q = (dy, dx) => [Math.round(dy * 100), Math.round(dx * 100)];
+  const data = {
+    origin: [O.lat, O.lng], classes: ["footpath", "steps", "street", "road", "main road"], names: ["", "Main Rd", "Garden Walk"],
+    //      0: S        1: T         2: bend
+    pts: [...q(0, 0), ...q(0, 10), ...q(1.5, 5)],
+    edges: [0, 1, 4, 1, 0, 2, 0, 2, 2, 1, 0, 2]
+  };
+  const g = R.buildGraph(data);
+  const sp = R.shortestPath(g, "0", "1");
+  assert.deepEqual(sp.path, ["0", "2", "1"], "takes the footpath");
+  assert.deepEqual(sp.names, ["Garden Walk", "Garden Walk"]);
+});
+
+test("Steps name the street and merge legs on the same street", () => {
+  const pts = [[37.45, 126.654], [37.4501, 126.6541], [37.4502, 126.6543], [37.4505, 126.6543]];
+  const st = R.stepsOf(pts, ["Inha-ro", "Inha-ro", ""]);
+  assert.equal(st.length, 2);
+  assert.equal(st[0].name, "Inha-ro");
+  assert.equal(st[1].dir, "north");
+});
+
+test("Two places side by side with no path between them: walk straight across", () => {
+  // A and C are 90 m apart, but the only path between them goes far round (A-F-G-E-C)
+  const loop = { nodes: paths.nodes, edges: [["A", "F"], ["F", "G"], ["G", "E"], ["E", "C"]] };
+  const r = R.routeBetween(p(0, 0.5), p(0, 9.5), loop);
+  assert.equal(r.viaPaths, false);
+  assert.equal(r.short, true);
+});
+
+test("Real OpenStreetMap data: compact file is valid and covers the campus", () => {
   const data = require("../data/paths.js");
-  const ids = new Set(data.nodes.map((n) => n.id));
-  assert.equal(ids.size, data.nodes.length, "unique ids");
-  for (const [a, b] of data.edges) assert.ok(ids.has(a) && ids.has(b), `edge ${a}-${b}`);
+  assert.ok(data.pts.length % 2 === 0 && data.edges.length % 4 === 0, "flat lists");
+  const n = data.pts.length / 2;
+  for (let i = 0; i < data.edges.length; i += 4) {
+    assert.ok(data.edges[i] < n && data.edges[i + 1] < n, "edge points exist");
+    assert.ok(data.edges[i + 2] < data.classes.length && data.edges[i + 3] < data.names.length, "class and name exist");
+  }
+  assert.ok(/OpenStreetMap/.test(data.source), "credits OpenStreetMap");
+  assert.equal(R.covers(data, { lat: 37.4505, lng: 126.6535 }), true, "campus is covered");
+  assert.equal(R.covers(data, { lat: 37.5665, lng: 126.978 }), false, "Seoul City Hall is not");
+});
+
+test("Real data: every building is reachable, routes are quick to compute", () => {
+  const data = require("../data/paths.js");
+  const all = require("../data/buildings.js");
+  const B = (all.buildings || all).filter((b) => b.lat);
+  const t = Date.now();
+  let viaPaths = 0, n = 0;
+  for (const a of B) for (const b of B) {
+    if (a === b) continue;
+    const r = R.routeBetween(a, b, data);
+    n++;
+    if (r.viaPaths) viaPaths++;
+    assert.ok(r.meters >= R.dist(a, b) - 1, "never shorter than the straight line");
+  }
+  const ms = (Date.now() - t) / n;
+  assert.ok(ms < 20, `about ${ms.toFixed(1)} ms per route`);
+  assert.ok(viaPaths / n > 0.8, `${viaPaths}/${n} routes follow mapped paths`);
 });
