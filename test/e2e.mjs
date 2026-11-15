@@ -298,6 +298,42 @@ await check("My classes: an unknown room is refused with a clear message", async
   expectEq(await page.locator("[data-testid=class-list] li").count(), classesBefore + 1, "nothing added");
 });
 
+await check("My classes: typing 'operat' suggests the course; choosing it fills times and room, adds both meetings", async () => {
+  const before = await page.locator("[data-testid=class-list] li").count();
+  await page.fill("#c-name", "");
+  await page.click("#c-name");
+  await page.keyboard.type("operat");
+  expectEq(await page.isVisible("[data-testid=c-suggest]"), true, "course suggestions shown");
+  const first = await page.textContent("#c-suggest .opt");
+  if (!/Operating System/.test(first)) throw new Error("first suggestion: " + first);
+  await page.click("#c-suggest .opt");
+  expectEq(await page.inputValue("#c-name"), "ISE3137 Operating System", "course name filled");
+  expectEq(await page.inputValue("#c-day"), "3", "day filled (Wed)");
+  expectEq(await page.inputValue("#c-start"), "13:30", "start filled");
+  expectEq(await page.inputValue("#c-end"), "15:00", "end filled");
+  expectEq(await page.inputValue("#c-place"), "6-326", "room filled");
+  const picked = await page.textContent("[data-testid=c-picked]");
+  if (!/Wed 13:30/.test(picked) || !/Fri 13:30/.test(picked)) throw new Error("picked box: " + picked);
+  expectEq((await page.textContent("[data-testid=class-submit]")).trim(), "Add all 2 class times", "button label");
+  await page.screenshot({ path: path.join(out, "f9-class-autofill.png"), fullPage: false });
+  await page.click("[data-testid=class-submit]");
+  expectEq(await page.locator("[data-testid=class-list] li").count(), before + 2, "both meetings added");
+  expectEq(await page.isVisible("[data-testid=class-ok]"), true, "confirmation shown");
+  expectEq(await page.inputValue("#c-name"), "", "form cleared");
+  // Keyboard: arrow down + Enter picks; changing the room by hand makes it a single class again
+  await page.click("#c-name");
+  await page.keyboard.type("data struc");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  expectEq(await page.inputValue("#c-place"), "60주년-808", "room filled by keyboard");
+  await page.fill("#c-place", "60주년기념관 809");
+  await page.dispatchEvent("#c-place", "change");
+  expectEq(await page.isVisible("[data-testid=c-picked]"), false, "manual edit drops the course times");
+  expectEq((await page.textContent("[data-testid=class-submit]")).trim(), "Add class", "button back to single");
+  await page.fill("#c-name", "");
+  await page.fill("#c-place", "");
+});
+
 await check("Mobile: no horizontal scroll at 390px width", async () => {
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
   if (sw > cw) throw new Error(`scrollWidth ${sw} > clientWidth ${cw}`);

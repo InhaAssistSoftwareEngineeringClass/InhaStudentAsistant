@@ -214,6 +214,17 @@ button.secondary { background: var(--surface); color: var(--brand); border: 1px 
   font-size: 16px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--surface); color: var(--ink); min-width: 0; width: 100%;
 }
+.class-form .c-course { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+.class-form .c-course .search-box { flex: none; }
+.c-picked { margin-top: 6px; padding: 10px 12px; border-radius: var(--radius); background: #eef6ee; color: var(--ink); font-size: .9rem; }
+.c-picked .head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+.c-picked .head b { min-width: 0; overflow-wrap: anywhere; }
+.c-picked ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
+.c-picked li { color: var(--ink); }
+.c-picked li span { color: var(--muted); }
+.c-picked .clear { background: transparent; color: var(--brand); padding: 2px 4px; font-weight: 600; font-size: .85rem; white-space: nowrap; }
+.c-picked .warn { color: #8a4b00; margin: 6px 0 0; }
+.message.ok { color: #1a7f37; font-weight: 600; margin: 0; }
 .class-list { list-style: none; padding: 0; margin: 12px 0 0; }
 .class-list li { display: flex; gap: 6px; border-top: 1px solid var(--line); padding: 8px 0; }
 .class-go {

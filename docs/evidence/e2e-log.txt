@@ -1,4 +1,3 @@
-# npm run e2e:offline — 2026-10-16T09:24:13Z — Chromium headless, 390x844 mobile viewport
 map: fallback
 PASS S1-AC1 '60th Anniversary' pins 60th Anniversary Hall
 PASS S1-AC1 Korean '60주년기념관' pins the same building
@@ -7,6 +6,25 @@ PASS S2-AC1 View Directory shows floor-by-floor English list
 PASS S2-AC2 filter '302' shows only room 302 on floor 3
 PASS S2 rule: building without floor data shows disabled button
 PASS Security: HTML in the search box is shown as text, not executed
+PASS Suggestions: typing 'lib' lists the Library, tapping it opens the building
+PASS Suggestions: 'dorm' offers both dormitories; arrow keys + Enter choose
+PASS Suggestions: a spelling mistake ('anniversery') shows 'Did you mean…' and Search still opens it
+PASS Suggestions: a timetable line suggests the room first
+PASS Course number 'ISE4133' opens the course: time, room in M Building (Continuing Education), map pin
+PASS Course card: 'Show room' opens the building at that room; 'Add to My classes' adds it
+PASS Professor 'kabir' opens the professor with all his courses
+PASS 'mehdi' lists both professors; 'software' lists matching courses
+PASS Suggestions show courses and professors while typing ('softw', 'IGS193')
+PASS Courses panel: IBT Year 1 list, tap a course to open it
+PASS Schedule line '60주년기념관 302' opens the building at Room 302, Floor 3
+PASS Schedule line '2남301' finds Building #2 and says to look on Floor 3
+PASS Walk there: Kakao and Google links point to the building
+PASS Route from my location: drawn in the app (straight line while no paths are drawn)
+PASS Route from another building follows the campus paths
+PASS Save a place: star stays after reloading the page
+PASS My classes: add a class, see it listed and as the next class
+PASS My classes: an unknown room is refused with a clear message
+PASS My classes: typing 'operat' suggests the course; choosing it fills times and room, adds both meetings
 PASS Mobile: no horizontal scroll at 390px width
 
 All checks passed

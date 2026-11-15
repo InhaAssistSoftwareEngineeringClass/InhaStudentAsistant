@@ -49,7 +49,9 @@ and pins still work.
   works offline and needs no API key. Your position stays on your phone. Kakao Map / Google Maps
   links remain as an alternative.
 - **Saved and recent places** for one-tap access.
-- **My classes**: add your timetable by hand and see your next class at the top. Stored only on
+- **My classes**: type a few letters of a course name or number and pick it from the suggestions;
+  the day, times and room are filled in for you, and every weekly meeting is added in one tap.
+  Any other class can still be added by hand. Your next class shows at the top. Stored only on
   your phone; no portal login.
 - **Install as an app / works offline** when opened from the online (https) version.
 
