@@ -133,6 +133,68 @@ await check("Suggestions: a timetable line suggests the room first", async () =>
   expectEq(rooms.join(","), "302", "jumped to room");
 });
 
+// ---------- Courses and professors ----------
+await check("Course number 'ISE4133' opens the course: time, room in M Building (Continuing Education), map pin", async () => {
+  await search("ISE4133");
+  expectEq(await page.isVisible("[data-testid=course-card]"), true, "course card");
+  expectEq(await page.textContent("[data-testid=course-title]"), "Software Engineering", "title");
+  const slots = await page.textContent("[data-testid=course-slots]");
+  if (!/Tue 09:00–12:00/.test(slots) || !/Room 224 \(M-224\)/.test(slots)) throw new Error("slots: " + slots);
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "CCE", "map pin");
+  await page.screenshot({ path: path.join(out, "f6-course-card.png"), fullPage: true });
+});
+
+await check("Course card: 'Show room' opens the building at that room; 'Add to My classes' adds it", async () => {
+  await page.click("[data-testid=course-slots] .go >> nth=0");
+  expectEq(await page.textContent("[data-testid=building-name]"), "Center for Continuing Education", "building");
+  expectEq(await page.isVisible("[data-testid=course-card]"), true, "course card stays");
+  await page.click("[data-testid=course-add]");
+  expectEq((await page.textContent("[data-testid=course-add]")).trim(), "✓ In My classes", "button state");
+  const list = await page.textContent("[data-testid=class-list]");
+  if (!/ISE4133 Software Engineering/.test(list) || !/M-224/.test(list)) throw new Error("classes: " + list);
+});
+
+await check("Professor 'kabir' opens the professor with all his courses", async () => {
+  await search("kabir");
+  expectEq(await page.textContent("[data-testid=prof-name]"), "KABIR HUMAYUN", "name");
+  const n = await page.locator("[data-testid=prof-courses] li").count();
+  if (n < 6) throw new Error("courses listed: " + n);
+  await page.click("[data-testid=prof-courses] .course-row >> nth=0");
+  expectEq(await page.isVisible("[data-testid=course-card]"), true, "course opens from professor");
+});
+
+await check("'mehdi' lists both professors; 'software' lists matching courses", async () => {
+  await search("mehdi");
+  const profs = await page.$$eval("[data-testid=choices] .t", (els) => els.map((e) => e.textContent));
+  expectEq(profs.sort().join(","), "MEHDI PIRAHANDEH,MEHDI SHAMOHAMMADI", "professors");
+  await search("software");
+  const courses = await page.$$eval("[data-testid=choices] .t", (els) => els.map((e) => e.textContent));
+  if (!courses.includes("Software Engineering") || !courses.includes("Software Programming")) throw new Error("courses: " + courses);
+});
+
+await check("Suggestions show courses and professors while typing ('softw', 'IGS193')", async () => {
+  await page.fill("[data-testid=search-input]", "");
+  await page.type("[data-testid=search-input]", "softw");
+  await page.waitForSelector("[data-testid=suggest] .opt.course");
+  await page.screenshot({ path: path.join(out, "f7-course-suggestions.png") });
+  await page.fill("[data-testid=search-input]", "IGS193");
+  await page.waitForSelector("[data-testid=suggest] .opt.course");
+  const first = await page.textContent("[data-testid=suggest] .opt >> nth=0");
+  if (!/IGS193/.test(first)) throw new Error("first: " + first);
+  await page.keyboard.press("Escape");
+});
+
+await check("Courses panel: IBT Year 1 list, tap a course to open it", async () => {
+  await page.click("#courses-panel summary");
+  await page.selectOption("[data-testid=cf-major]", "IBT");
+  await page.click("#cf-years button[data-year='1']");
+  const titles = await page.$$eval("[data-testid=course-list] .course-row .t", (els) => els.map((e) => e.textContent));
+  if (!titles.includes("Business Software Applications") || titles.includes("Software Engineering")) throw new Error("titles: " + titles);
+  await page.locator("[data-testid=courses-panel]").screenshot({ path: path.join(out, "f8-course-list.png") });
+  await page.click("[data-testid=course-list] .course-row >> nth=0");
+  expectEq(await page.isVisible("[data-testid=course-card]"), true, "course opens");
+});
+
 // ---------- Final-demo features ----------
 await check("Schedule line '60주년기념관 302' opens the building at Room 302, Floor 3", async () => {
   await search("60주년기념관 302");
@@ -209,18 +271,20 @@ await check("Save a place: star stays after reloading the page", async () => {
   expectEq(await page.textContent("[data-testid=building-name]"), "Inha Hi-Tech Center", "chip opens building");
 });
 
+let classesBefore = 0;
 await check("My classes: add a class, see it listed and as the next class", async () => {
   await page.click("#classes-panel summary");
+  classesBefore = await page.locator("[data-testid=class-list] li").count();
   await page.fill("#c-name", "Software Engineering");
   await page.selectOption("#c-day", "1");
   await page.fill("#c-start", "10:30");
   await page.fill("#c-end", "11:45");
   await page.fill("#c-place", "60주년기념관 302");
   await page.click("#class-form button[type=submit]");
-  expectEq(await page.locator("[data-testid=class-list] li").count(), 1, "classes listed");
+  expectEq(await page.locator("[data-testid=class-list] li").count(), classesBefore + 1, "classes listed");
   expectEq(await page.isVisible("[data-testid=next-class]"), true, "next class banner");
   const banner = await page.textContent("[data-testid=next-class]");
-  if (!banner.includes("Software Engineering")) throw new Error("banner: " + banner);
+  if (!/Software Engineering/.test(banner)) throw new Error("banner: " + banner);
   await page.screenshot({ path: path.join(out, "f3-my-classes.png"), fullPage: true });
   await page.click("[data-testid=next-class]");
   expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B60", "banner opens class room");
@@ -231,7 +295,7 @@ await check("My classes: an unknown room is refused with a clear message", async
   await page.fill("#c-place", "XYZ 999");
   await page.click("#class-form button[type=submit]");
   expectEq(await page.isVisible("#class-error"), true, "error shown");
-  expectEq(await page.locator("[data-testid=class-list] li").count(), 1, "still one class");
+  expectEq(await page.locator("[data-testid=class-list] li").count(), classesBefore + 1, "nothing added");
 });
 
 await check("Mobile: no horizontal scroll at 390px width", async () => {

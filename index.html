@@ -47,6 +47,26 @@
     <p id="message" class="message" role="status" aria-live="polite" data-testid="message"></p>
     <ul id="choices" class="choices" data-testid="choices" hidden></ul>
 
+    <!-- Course (from search or the course list) -->
+    <section id="course-card" class="card course-card" data-testid="course-card" hidden>
+      <p class="kicker" id="course-code"></p>
+      <h2 id="course-title" data-testid="course-title"></h2>
+      <p class="meta" id="course-meta"></p>
+      <p class="profs" id="course-profs"></p>
+      <ul class="slots" id="course-slots" data-testid="course-slots"></ul>
+      <button id="course-add" type="button" class="secondary" data-testid="course-add">＋ Add to My classes</button>
+      <p class="note-small" id="course-note"></p>
+    </section>
+
+    <!-- Professor -->
+    <section id="prof-card" class="card prof-card" data-testid="prof-card" hidden>
+      <p class="kicker">Professor</p>
+      <h2 id="prof-name" data-testid="prof-name"></h2>
+      <p class="meta" id="prof-where"></p>
+      <ul class="prof-courses" id="prof-courses" data-testid="prof-courses"></ul>
+      <p class="note-small">Office locations are not in the app yet.</p>
+    </section>
+
     <section id="map-wrap" class="map-wrap">
       <div id="map" data-testid="map" aria-label="Campus map"></div>
     </section>
@@ -92,6 +112,26 @@
       <p id="dir-empty" class="message" data-testid="dir-empty" hidden></p>
     </section>
 
+    <!-- All courses of the two English-taught majors -->
+    <details id="courses-panel" class="card courses-panel" data-testid="courses-panel">
+      <summary><h2>Courses</h2><span class="sub">ISE and IBT courses, 2026 Fall</span></summary>
+      <div class="course-filters">
+        <select id="cf-major" aria-label="Major" data-testid="cf-major">
+          <option value="ISE">Integrated System Engineering</option>
+          <option value="IBT">International Business &amp; Trade</option>
+        </select>
+        <div class="year-chips" id="cf-years" role="group" aria-label="School year">
+          <button type="button" class="chip on" data-year="">All</button>
+          <button type="button" class="chip" data-year="1">Year 1</button>
+          <button type="button" class="chip" data-year="2">Year 2</button>
+          <button type="button" class="chip" data-year="3">Year 3</button>
+          <button type="button" class="chip" data-year="4">Year 4</button>
+        </div>
+      </div>
+      <ul id="course-list" class="course-list" data-testid="course-list"></ul>
+      <p class="note-small">From the Inha Course Schedule &amp; Syllabus. Times assume period 1 starts at 9:00 and each period is 30 minutes; the portal's period numbers are shown too.</p>
+    </details>
+
     <!-- My classes: entered by the student, stored only on this phone -->
     <details id="classes-panel" class="card classes" data-testid="classes-panel">
       <summary><h2>My classes</h2><span class="sub">Add your timetable to see your next class</span></summary>
@@ -124,6 +164,8 @@
   <script src="data/paths.js"></script>
   <script src="src/route.js"></script>
   <script src="src/search.js"></script>
+  <script src="data/courses.js"></script>
+  <script src="src/courses.js"></script>
   <script src="src/app.js"></script>
   <script>
     // Install as an app / work offline. Service workers only run on http(s), not file://.

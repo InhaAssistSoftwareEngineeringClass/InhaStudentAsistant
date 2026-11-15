@@ -176,14 +176,25 @@
   // Split a timetable entry into building + room. The room is the last token:
   // 2–4 digits with an optional letter before or after (302, 1205, B102, 502B).
   // Returns { building, room } or null when the text is not "building + room".
+  // Course numbers ("ISE4133", "IGS1931-002") are not timetable rooms.
+  function looksLikeCourseCode(text) {
+    return /^[A-Za-z]{3}\s*-?\s*\d{4}(\s*-\s*\d{3})?$/.test(String(text || "").trim());
+  }
+
   function parseScheduleLine(text, buildings) {
     var raw = String(text == null ? "" : text).trim();
-    if (!raw || isExactBuildingName(raw, buildings)) return null;
+    if (!raw || isExactBuildingName(raw, buildings) || looksLikeCourseCode(raw)) return null;
     var m = raw.match(/^(.*?)[\s\-_.:#]*([A-Za-z]?\d{2,4}[A-Za-z]?)(?:\s*호)?$/);
     if (!m || !m[1].trim()) return null;
-    var r = searchBuildings(m[1], buildings);
-    if (r.status !== "found") return null;
-    return { building: r.matches[0], room: m[2].toUpperCase() };
+    // Portal codes like "5E116A": the letter belongs to the building ("5E" = Building #5 East).
+    if (/^[A-Za-z]/.test(m[2]) && isExactBuildingName(m[1] + m[2].charAt(0), buildings)) {
+      m = [m[0], m[1] + m[2].charAt(0), m[2].slice(1)];
+    }
+    // The building part must really name a building (whole name, start of the name or of
+    // its words), not just appear inside one ("IS" in "Tennis"), and be the clear best.
+    var sg = suggestBuildings(m[1], buildings, 2);
+    if (!sg.length || sg[0].score < WORDS || (sg[1] && sg[1].score === sg[0].score)) return null;
+    return { building: sg[0].building, room: m[2].toUpperCase() };
   }
 
   // Korean room numbers usually start with the floor: 302 -> 3, 1205 -> 12,
@@ -304,10 +315,12 @@
     normalize: normalize,
     searchBuildings: searchBuildings,
     suggestBuildings: suggestBuildings,
+    scoreName: scoreName,
     editDistance: editDistance,
     filterDirectory: filterDirectory,
     hasDirectory: hasDirectory,
     parseScheduleLine: parseScheduleLine,
+    looksLikeCourseCode: looksLikeCourseCode,
     floorFromRoom: floorFromRoom,
     findRoom: findRoom,
     distanceMeters: distanceMeters,

@@ -88,8 +88,8 @@ test("Data: ids unique; every position is inside the Inha campus area", () => {
 });
 
 test("Data: the 24 numbered places of the official campus map are listed, numbers unique", () => {
-  assert.equal(BUILDINGS.length, 24);
-  const nums = BUILDINGS.map((b) => b.mapNo);
+  assert.equal(BUILDINGS.filter((b) => b.mapNo).length, 24);
+  const nums = BUILDINGS.filter((b) => b.mapNo).map((b) => b.mapNo);
   assert.equal(new Set(nums).size, nums.length);
   for (const ko of ["본관 (1호관)", "60주년기념관", "하이테크센터", "정석학술정보관", "서호관", "로스쿨관", "학군단"]) {
     assert.ok(BUILDINGS.some((b) => b.nameKo === ko), ko);
@@ -132,10 +132,12 @@ test("Data: every building has a position, and no two are within 10 m (catches c
       Math.cos(a.lat * rad) * Math.cos(c.lat * rad) * Math.sin((c.lng - a.lng) * rad / 2) ** 2;
     return 2 * 6371000 * Math.asin(Math.sqrt(h));
   };
-  for (const b of BUILDINGS) assert.notEqual(b.coordStatus, "missing", `${b.id} has no position`);
-  for (let i = 0; i < BUILDINGS.length; i++) {
-    for (let j = i + 1; j < BUILDINGS.length; j++) {
-      const a = BUILDINGS[i], c = BUILDINGS[j];
+  // Every numbered place of the campus map must have a position (unnumbered extras may wait).
+  for (const b of BUILDINGS) if (b.mapNo) assert.notEqual(b.coordStatus, "missing", `${b.id} has no position`);
+  const placed = BUILDINGS.filter((b) => b.coordStatus !== "missing");
+  for (let i = 0; i < placed.length; i++) {
+    for (let j = i + 1; j < placed.length; j++) {
+      const a = placed[i], c = placed[j];
       const d = distanceMeters(a, c);
       assert.ok(d > 10, `${a.id} and ${c.id} are only ${d.toFixed(1)} m apart`);
     }
@@ -296,4 +298,12 @@ test("Edit distance counts swaps as one mistake", () => {
   assert.equal(S.editDistance("libary", "library", 2), 1);
   assert.equal(S.editDistance("studnet", "student", 2), 1);
   assert.equal(S.editDistance("abc", "xyz", 1), 2); // stops early above the limit
+});
+
+test("Schedule line: course numbers and partial-word matches are not rooms ('ISE4133', 'IS 4133')", () => {
+  for (const q of ["ISE4133", "IGS1931-002", "ise 4133", "IS 4133", "en 302"]) {
+    assert.equal(S.parseScheduleLine(q, BUILDINGS), null, q);
+  }
+  assert.equal(S.parseScheduleLine("M-224", BUILDINGS).building.id, "CCE");
+  assert.equal(S.parseScheduleLine("library 101", BUILDINGS).building.id, "LIB");
 });

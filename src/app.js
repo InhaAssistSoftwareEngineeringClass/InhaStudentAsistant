@@ -6,6 +6,7 @@
 
   var CAMPUS_CENTER = [37.4507, 126.6545];
   var current = null; // selected building
+  var C = window.InhaCourses, CD = window.INHA_COURSES; // courses (optional: app works without them)
   var fallbackRoute = null; // route drawn on the offline sketch
 
   // Browser storage for per-phone conveniences (saved places, recent, my classes).
@@ -217,20 +218,43 @@
     if (line) { openRoom(line.building, line.room); return; }
 
     var result = S.searchBuildings(q, BUILDINGS);
+    var cs = C && CD ? C.searchCourses(q, CD, 50) : [];
+    var ps = C && CD ? C.searchProfessors(q, CD, 10) : [];
+    var strongCourse = cs.length && cs[0].score >= 80;
+    var strongProf = ps.length && ps[0].score >= 80;
 
     if (result.status === "empty") {
-      showMessage("Type a building name or code.", false);
-    } else if (result.status === "not-found") {
-      showMessage("Unrecognized building code: “" + q.trim() + "”", true);
-      hideBuilding();
-    } else if (result.status === "multiple") {
+      showMessage("Type a building, course or professor.", false);
+    } else if (result.status === "found" && !result.fuzzy) {
+      selectBuilding(result.matches[0]);
+    } else if (cs.length && cs[0].by === "code") {
+      // Course number: one section opens directly, several sections are listed.
+      var sameCode = cs.filter(function (x) { return x.by === "code"; });
+      if (sameCode.length === 1) showCourse(sameCode[0].course);
+      else listCourses(sameCode.map(function (x) { return x.course; }), sameCode.length + " sections. Choose one:");
+    } else if (strongProf && (!strongCourse || cs[0].by === "professor")) {
+      var top = ps.filter(function (x) { return x.score === ps[0].score; });
+      if (top.length === 1) showProfessor(top[0].name);
+      else listProfessors(top, top.length + " professors match. Choose one:");
+    } else if (strongCourse) {
+      var best = cs.filter(function (x) { return x.score >= 80; });
+      if (best.length === 1) showCourse(best[0].course);
+      else listCourses(best.map(function (x) { return x.course; }), best.length + " courses match. Choose one:");
+    } else if (result.status === "multiple" && !result.fuzzy) {
       showMessage(result.matches.length + " buildings match. Choose one:", false);
       showChoices(result.matches);
-    } else {
+    } else if (result.status === "found") {
       selectBuilding(result.matches[0]);
-      if (result.fuzzy) {
-        showMessage("Showing " + result.matches[0].nameEn + " (closest match to “" + q.trim() + "”).", false);
-      }
+      showMessage("Showing " + result.matches[0].nameEn + " (closest match to “" + q.trim() + "”).", false);
+    } else if (result.status === "multiple") {
+      showMessage("Did you mean one of these?", false);
+      showChoices(result.matches);
+    } else if (cs.length || ps.length) {
+      if (cs.length) listCourses(cs.slice(0, 8).map(function (x) { return x.course; }), "Did you mean one of these courses?");
+      else listProfessors(ps, "Did you mean one of these professors?");
+    } else {
+      showMessage("Unrecognized building code: “" + q.trim() + "”", true);
+      hideBuilding(); hideCourseCards();
     }
   });
 
@@ -266,14 +290,54 @@
     // A timetable line ("60주년기념관 302") gets its own first suggestion.
     var line = S.parseScheduleLine(q, BUILDINGS);
     if (line) sugItems.push({ building: line.building, room: line.room });
-    S.suggestBuildings(q, BUILDINGS, 6).forEach(function (x) {
-      if (!line || x.building !== line.building) sugItems.push(x);
-    });
+    var blds = S.suggestBuildings(q, BUILDINGS, 6).filter(function (x) { return !line || x.building !== line.building; });
+    var crs = !line && C && CD ? C.searchCourses(q, CD, 4) : [];
+    var prs = !line && C && CD ? C.searchProfessors(q, CD, 3) : [];
+    // Prefer real matches: drop spelling guesses when another group has a real match.
+    var anyReal = blds.some(function (x) { return !x.fuzzy; }) || (crs[0] && crs[0].score >= 60) || (prs[0] && prs[0].score >= 60);
+    if (anyReal) {
+      blds = blds.filter(function (x) { return !x.fuzzy; });
+      crs = crs.filter(function (x) { return x.score >= 60; });
+      prs = prs.filter(function (x) { return x.score >= 60; });
+    }
+    // Course numbers: show courses first; otherwise buildings first.
+    var codeFirst = crs.length && crs[0].by === "code";
+    var groups = [
+      { name: "Places", items: blds.slice(0, codeFirst ? 2 : 5) },
+      { name: "Courses", items: crs.map(function (x) { return { kind: "course", course: x.course, by: x.by }; }) },
+      { name: "Professors", items: prs.map(function (x) { return { kind: "prof", name: x.name, courses: x.courses }; }) }
+    ];
+    if (codeFirst) groups = [groups[1], groups[0], groups[2]];
+    var shown = groups.filter(function (g) { return g.items.length; });
+    groups.forEach(function (g) { g.items.forEach(function (x) { sugItems.push(x); }); });
     if (!sugItems.length) { hideSuggest(); return; }
 
-    var fuzzy = sugItems.every(function (x) { return x.fuzzy; });
-    var html = fuzzy ? '<li class="hint" role="presentation">Did you mean…</li>' : "";
-    sugItems.forEach(function (x, i) {
+    var html = !anyReal ? '<li class="hint" role="presentation">Did you mean…</li>' : "";
+    var idx = 0;
+    if (line) { html += optionHtml(sugItems[0], 0, q); idx = 1; }
+    shown.forEach(function (g) {
+      if (shown.length > 1 || g.name !== "Places") html += '<li class="group" role="presentation">' + g.name + "</li>";
+      g.items.forEach(function (x) { html += optionHtml(x, idx, q); idx++; });
+    });
+    sugList.innerHTML = html;
+    sugList.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  }
+
+  function optionHtml(x, i, q) {
+    if (x.kind === "course") {
+      var c = x.course, when = courseWhen(c);
+      return '<li id="sug-' + i + '" class="opt course" role="option" aria-selected="false" data-i="' + i + '">' +
+        '<span class="no">📘</span><span class="txt"><span class="en">' + highlight(c.title, q) + '</span>' +
+        '<span class="sub">' + escapeHtml(c.id) + " · " + escapeHtml(c.professors.join(", ")) + (when ? " · " + escapeHtml(when) : "") + "</span></span></li>";
+    }
+    if (x.kind === "prof") {
+      return '<li id="sug-' + i + '" class="opt prof" role="option" aria-selected="false" data-i="' + i + '">' +
+        '<span class="no">👤</span><span class="txt"><span class="en">' + highlight(x.name, q) + '</span>' +
+        '<span class="sub">Professor · ' + x.courses.length + " course" + (x.courses.length > 1 ? "s" : "") + "</span></span></li>";
+    }
+    var html = "";
+    (function (x, i) {
       var b = x.building;
       var en = x.room ? "Room " + escapeHtml(x.room) + " · " + escapeHtml(b.nameEn) : highlight(b.nameEn, q);
       var sub = escapeHtml(b.nameKo);
@@ -287,10 +351,8 @@
       html += '<li id="sug-' + i + '" class="opt' + (x.room ? " room" : "") + '" role="option" aria-selected="false" data-i="' + i + '">' +
         '<span class="no">' + (x.room ? "🚪" : escapeHtml(b.mapNo || "·")) + "</span>" +
         '<span class="txt"><span class="en">' + en + '</span><span class="sub">' + sub + "</span></span></li>";
-    });
-    sugList.innerHTML = html;
-    sugList.hidden = false;
-    input.setAttribute("aria-expanded", "true");
+    })(x, i);
+    return html;
   }
 
   function hideSuggest() {
@@ -315,7 +377,9 @@
     var x = sugItems[i];
     if (!x) return;
     hideSuggest(); clearChoices();
-    if (x.room) { input.value = x.building.nameKo.replace(/\s*\(.*\)$/, "") + " " + x.room; openRoom(x.building, x.room); }
+    if (x.kind === "course") { input.value = x.course.title; showCourse(x.course); }
+    else if (x.kind === "prof") { input.value = x.name; showProfessor(x.name); }
+    else if (x.room) { input.value = x.building.nameKo.replace(/\s*\(.*\)$/, "") + " " + x.room; openRoom(x.building, x.room); }
     else { input.value = x.building.nameEn; selectBuilding(x.building); }
     input.blur();
   }
@@ -343,7 +407,8 @@
     blurTimer = setTimeout(function () { if (document.activeElement !== input) hideSuggest(); }, 150);
   });
 
-  function selectBuilding(b) {
+  function selectBuilding(b, keepCourse) {
+    if (!keepCourse) { $("course-card").hidden = true; $("prof-card").hidden = true; }
     current = b;
     clearChoices();
     showMessage(hasLocation(b)
@@ -391,8 +456,8 @@
   }
 
   // Open a building and go straight to a room from a timetable line.
-  function openRoom(b, room) {
-    selectBuilding(b);
+  function openRoom(b, room, keepCourse) {
+    selectBuilding(b, keepCourse);
     var found = S.findRoom(b, room);
     var floor = S.floorFromRoom(room);
     var floorText = floor === null ? "" : (String(floor).charAt(0) === "B" ? "basement " + floor : "Floor " + floor);
@@ -449,6 +514,185 @@
     empty.hidden = floors.length > 0;
     empty.textContent = floors.length ? "" : "No room matches “" + q.trim() + "” in this building.";
   }
+
+  // ---------- Courses and professors ----------
+  function courseWhen(c) {
+    if (!C) return "";
+    var t = C.parseTime(c.time, CD);
+    if (t.online) return "Online";
+    return t.blocks.map(function (b) { return C.DAY_NAMES[b.dayIdx] + " " + b.start; }).join(", ");
+  }
+
+  function hideCourseCards() { $("course-card").hidden = true; $("prof-card").hidden = true; }
+
+  function scrollToEl(el) { if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+
+  function showCourse(c) {
+    clearChoices(); hideSuggest();
+    $("building-card").hidden = true; $("directory").hidden = true; $("prof-card").hidden = true;
+    var t = C.parseTime(c.time, CD);
+    $("course-code").textContent = c.id + " · " + c.majors.map(function (m) { return m; }).join(" / ");
+    $("course-title").textContent = c.title;
+    $("course-meta").textContent = c.credits + " credit" + (c.credits > 1 ? "s" : "") + " · " + c.type +
+      " · " + (c.year === "ALL" ? "all years" : "Year " + c.year);
+    var profs = $("course-profs");
+    profs.innerHTML = "";
+    profs.appendChild(document.createTextNode(c.professors.length > 1 ? "Professors: " : "Professor: "));
+    c.professors.forEach(function (p, i) {
+      if (i) profs.appendChild(document.createTextNode(" & "));
+      var a = document.createElement("button");
+      a.type = "button"; a.className = "link-btn"; a.textContent = p;
+      a.addEventListener("click", function () { showProfessor(p); });
+      profs.appendChild(a);
+    });
+    var ul = $("course-slots");
+    ul.innerHTML = "";
+    if (t.online) {
+      var li = document.createElement("li");
+      li.textContent = "Online class (" + c.time + "): no classroom.";
+      ul.appendChild(li);
+    }
+    t.blocks.forEach(function (b) {
+      var bld = byId(b.buildingId);
+      var li = document.createElement("li");
+      var txt = document.createElement("span");
+      var when = document.createElement("span"); when.className = "when"; when.textContent = C.formatBlock(b);
+      var where = document.createElement("span"); where.className = "where";
+      where.textContent = (b.label || (bld ? (bld.shortEn || bld.nameEn) : b.roomCode)) + (b.wing ? " · " + b.wing : "") +
+        " · Room " + b.room + " (" + b.roomCode + ")";
+      txt.appendChild(when); txt.appendChild(document.createElement("br")); txt.appendChild(where);
+      li.appendChild(txt);
+      if (bld) {
+        var go = document.createElement("button");
+        go.type = "button"; go.className = "go"; go.textContent = "Show room";
+        go.addEventListener("click", function () {
+          openRoom(bld, b.room, true);
+          scrollToEl($("map-wrap"));
+        });
+        li.appendChild(go);
+      }
+      ul.appendChild(li);
+    });
+    // Pin the (first) classroom building on the map straight away.
+    var first = t.blocks.length ? byId(t.blocks[0].buildingId) : null;
+    if (first) { current = null; map.pin(first); }
+    var add = $("course-add");
+    add.hidden = t.online;
+    add.onclick = function () { addCourseToClasses(c); };
+    updateAddButton(c);
+    $("course-note").textContent = t.online ? "" : "Times assume period 1 starts at 9:00 and each period is 30 minutes.";
+    $("course-card").hidden = false;
+    showMessage("", false);
+    scrollToEl($("course-card"));
+  }
+
+  function inClasses(c) {
+    var entries = C.toClasses(c, CD);
+    return entries.length && entries.every(function (e) {
+      return classes.some(function (k) { return k.courseId === c.id && k.day === e.day && k.start === e.start; });
+    });
+  }
+
+  function updateAddButton(c) {
+    var add = $("course-add"), on = inClasses(c);
+    add.textContent = on ? "✓ In My classes" : "＋ Add to My classes";
+    add.disabled = !!on;
+  }
+
+  function addCourseToClasses(c) {
+    var added = 0;
+    C.toClasses(c, CD).forEach(function (e) {
+      var exists = classes.some(function (k) { return k.courseId === c.id && k.day === e.day && k.start === e.start; });
+      if (!exists) { e.id = Date.now() + added; classes.push(e); added++; }
+    });
+    save("classes", classes);
+    renderClasses();
+    updateAddButton(c);
+    showMessage(added ? "Added " + c.title + " to My classes (" + added + " time" + (added > 1 ? "s" : "") + " a week)." : "Already in My classes.", false);
+  }
+
+  function showProfessor(name) {
+    clearChoices(); hideSuggest();
+    var p = C.professorsOf(CD).filter(function (x) { return x.name === name; })[0];
+    if (!p) return;
+    $("building-card").hidden = true; $("directory").hidden = true; $("course-card").hidden = true;
+    $("prof-name").textContent = p.name;
+    var places = {};
+    p.courses.forEach(function (c) {
+      C.parseTime(c.time, CD).blocks.forEach(function (b) {
+        var bld = byId(b.buildingId);
+        if (bld) places[bld.id] = b.label || bld.shortEn || bld.nameEn;
+      });
+    });
+    var names = Object.keys(places).map(function (k) { return places[k]; });
+    $("prof-where").textContent = p.courses.length + " course" + (p.courses.length > 1 ? "s" : "") + " this semester" +
+      (names.length ? " · teaches in " + names.join(", ") : "");
+    var ul = $("prof-courses");
+    ul.innerHTML = "";
+    p.courses.forEach(function (c) { ul.appendChild(courseRow(c)); });
+    $("prof-card").hidden = false;
+    showMessage("", false);
+    scrollToEl($("prof-card"));
+  }
+
+  function courseRow(c) {
+    var li = document.createElement("li");
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "course-row";
+    var t = document.createElement("span"); t.className = "t"; t.textContent = c.title;
+    var d = document.createElement("span"); d.className = "d";
+    d.textContent = c.id + " · " + c.professors.join(", ") + " · " + courseWhen(c);
+    b.appendChild(t); b.appendChild(d);
+    b.addEventListener("click", function () { $("search-input").value = c.title; showCourse(c); });
+    li.appendChild(b);
+    return li;
+  }
+
+  function listCourses(list, msg) {
+    hideCourseCards();
+    showMessage(msg, false);
+    showItems(list.map(function (c) {
+      return { label: c.title, sub: c.id + " · " + c.professors.join(", ") + " · " + courseWhen(c),
+               onClick: function () { $("search-input").value = c.title; showCourse(c); } };
+    }));
+  }
+
+  function listProfessors(list, msg) {
+    hideCourseCards();
+    showMessage(msg, false);
+    showItems(list.map(function (p) {
+      return { label: p.name, sub: "Professor · " + p.courses.length + " course" + (p.courses.length > 1 ? "s" : ""),
+               onClick: function () { $("search-input").value = p.name; showProfessor(p.name); } };
+    }));
+  }
+
+  // Course list panel (by major and year)
+  var cfYear = "";
+  function renderCourseList() {
+    if (!C || !CD) { $("courses-panel").hidden = true; return; }
+    var ul = $("course-list");
+    ul.innerHTML = "";
+    var list = C.coursesFor(CD, $("cf-major").value, cfYear);
+    var lastYear = null;
+    list.forEach(function (c) {
+      if (c.year !== lastYear) {
+        var h = document.createElement("li");
+        h.className = "group-head"; h.setAttribute("role", "presentation");
+        h.textContent = c.year === "ALL" ? "All years" : "Year " + c.year;
+        ul.appendChild(h);
+        lastYear = c.year;
+      }
+      ul.appendChild(courseRow(c));
+    });
+  }
+  $("cf-major").addEventListener("change", function () { save("major", $("cf-major").value); renderCourseList(); });
+  $("cf-years").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("button") : null;
+    if (!b) return;
+    cfYear = b.getAttribute("data-year");
+    Array.prototype.forEach.call($("cf-years").querySelectorAll("button"), function (x) { x.classList.toggle("on", x === b); });
+    renderCourseList();
+  });
 
   // ---------- Walking directions: my location ----------
   function setRouteInfo(text, isError, ok) {
@@ -672,6 +916,22 @@
       ul.appendChild(li);
     });
   }
+  function showItems(items) {
+    var ul = $("choices");
+    ul.hidden = false;
+    ul.innerHTML = "";
+    items.forEach(function (it) {
+      var li = document.createElement("li");
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.className = "choice-item";
+      var a = document.createElement("span"); a.className = "t"; a.textContent = it.label;
+      var b = document.createElement("span"); b.className = "d"; b.textContent = it.sub || "";
+      btn.appendChild(a); btn.appendChild(b);
+      btn.addEventListener("click", function () { clearChoices(); it.onClick(); });
+      li.appendChild(btn);
+      ul.appendChild(li);
+    });
+  }
   function clearChoices() { var ul = $("choices"); ul.hidden = true; ul.innerHTML = ""; }
 
   // All user-visible text goes through textContent or this escape (XSS check, Section 6).
@@ -685,6 +945,11 @@
   if (map.kind === "fallback") drawFallback($("map"), null);
   renderQuick();
   renderClasses();
+  if (C && CD) {
+    var savedMajor = load("major", "ISE");
+    if (CD.majors[savedMajor]) $("cf-major").value = savedMajor;
+    renderCourseList();
+  } else { $("courses-panel").hidden = true; }
   if (classes.length) $("classes-panel").open = false;
   window.__inhaMapKind = map.kind; // read by e2e tests
 })();
