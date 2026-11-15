@@ -6,10 +6,11 @@
  *   background (stale-while-revalidate), so a new version shows on the next visit.
  * - Map tiles: cached as you view them (max 400), so places you have looked at
  *   still show offline.
+ * - Class reminders: tapping a reminder notification opens the app on the Schedule tab.
  */
-var VERSION = "inhaassist-v7";
+var VERSION = "inhaassist-v8";
 var APP_FILES = [
-  "./", "index.html", "styles.css", "src/app.js", "src/search.js", "src/route.js", "src/courses.js", "data/buildings.js", "data/paths.js", "data/courses.js",
+  "./", "index.html", "styles.css", "src/app.js", "src/search.js", "src/route.js", "src/courses.js", "src/reminders.js", "data/buildings.js", "data/paths.js", "data/courses.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"
 ];
 // Best effort: if the CDN is unreachable at install time the app still installs
@@ -77,5 +78,19 @@ self.addEventListener("fetch", function (e) {
       }).catch(function () { return hit; });
       return hit || refresh;
     });
+  }));
+});
+
+// Tapping a class reminder brings InhaAssist to the front on the Schedule tab.
+self.addEventListener("notificationclick", function (e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].url.indexOf(self.registration.scope) === 0 && "focus" in list[i]) {
+        if (list[i].navigate) list[i].navigate(self.registration.scope + "#schedule").catch(function () {});
+        return list[i].focus();
+      }
+    }
+    return self.clients.openWindow(self.registration.scope + "#schedule");
   }));
 });

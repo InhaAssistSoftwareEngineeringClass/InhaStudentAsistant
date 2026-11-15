@@ -108,6 +108,7 @@
       var routeLayers = [];
       return {
         kind: "leaflet",
+        refresh: function () { m.invalidateSize(); },
         pin: function (b) {
           // The selected building gets a bigger red dot and a highlighted label (no extra pin,
           // so its English label stays readable).
@@ -153,6 +154,7 @@
     // Fallback: plot every building relative to the campus bounding box.
     return {
       kind: "fallback",
+      refresh: function () {},
       pin: function (b) {
         var ok = hasLocation(b);
         drawFallback(el, ok ? b : null);
@@ -254,7 +256,7 @@
       else listProfessors(ps, "Did you mean one of these professors?");
     } else {
       showMessage("Unrecognized building code: “" + q.trim() + "”", true);
-      hideBuilding(); hideCourseCards();
+      hideBuilding();
     }
   });
 
@@ -407,8 +409,8 @@
     blurTimer = setTimeout(function () { if (document.activeElement !== input) hideSuggest(); }, 150);
   });
 
-  function selectBuilding(b, keepCourse) {
-    if (!keepCourse) { $("course-card").hidden = true; $("prof-card").hidden = true; }
+  function selectBuilding(b) {
+    setTab("campus");
     current = b;
     clearChoices();
     showMessage(hasLocation(b)
@@ -456,8 +458,8 @@
   }
 
   // Open a building and go straight to a room from a timetable line.
-  function openRoom(b, room, keepCourse) {
-    selectBuilding(b, keepCourse);
+  function openRoom(b, room) {
+    selectBuilding(b);
     var found = S.findRoom(b, room);
     var floor = S.floorFromRoom(room);
     var floorText = floor === null ? "" : (String(floor).charAt(0) === "B" ? "basement " + floor : "Floor " + floor);
@@ -529,7 +531,8 @@
 
   function showCourse(c) {
     clearChoices(); hideSuggest();
-    $("building-card").hidden = true; $("directory").hidden = true; $("prof-card").hidden = true;
+    setTab("courses");
+    $("prof-card").hidden = true;
     var t = C.parseTime(c.time, CD);
     $("course-code").textContent = c.id + " · " + c.majors.map(function (m) { return m; }).join(" / ");
     $("course-title").textContent = c.title;
@@ -566,6 +569,7 @@
         var go = document.createElement("button");
         go.type = "button"; go.className = "go"; go.textContent = "Show room";
         go.addEventListener("click", function () {
+          $("search-input").value = b.roomCode;
           openRoom(bld, b.room, true);
           scrollToEl($("map-wrap"));
         });
@@ -573,16 +577,12 @@
       }
       ul.appendChild(li);
     });
-    // Pin the (first) classroom building on the map straight away.
-    var first = t.blocks.length ? byId(t.blocks[0].buildingId) : null;
-    if (first) { current = null; map.pin(first); }
     var add = $("course-add");
     add.hidden = t.online;
     add.onclick = function () { addCourseToClasses(c); };
     updateAddButton(c);
     $("course-note").textContent = t.online ? "" : "Times assume period 1 starts at 9:00 and each period is 30 minutes.";
     $("course-card").hidden = false;
-    showMessage("", false);
     scrollToEl($("course-card"));
   }
 
@@ -608,7 +608,9 @@
     save("classes", classes);
     renderClasses();
     updateAddButton(c);
-    showMessage(added ? "Added " + c.title + " to My classes (" + added + " time" + (added > 1 ? "s" : "") + " a week)." : "Already in My classes.", false);
+    if (!$("course-card").hidden) {
+      $("course-note").textContent = added ? "Added to your Schedule (" + added + " time" + (added > 1 ? "s" : "") + " a week)." : "Already in your Schedule.";
+    }
     return added;
   }
 
@@ -616,7 +618,8 @@
     clearChoices(); hideSuggest();
     var p = C.professorsOf(CD).filter(function (x) { return x.name === name; })[0];
     if (!p) return;
-    $("building-card").hidden = true; $("directory").hidden = true; $("course-card").hidden = true;
+    setTab("courses");
+    $("course-card").hidden = true;
     $("prof-name").textContent = p.name;
     var places = {};
     p.courses.forEach(function (c) {
@@ -632,7 +635,6 @@
     ul.innerHTML = "";
     p.courses.forEach(function (c) { ul.appendChild(courseRow(c)); });
     $("prof-card").hidden = false;
-    showMessage("", false);
     scrollToEl($("prof-card"));
   }
 
@@ -644,13 +646,12 @@
     var d = document.createElement("span"); d.className = "d";
     d.textContent = c.id + " · " + c.professors.join(", ") + " · " + courseWhen(c);
     b.appendChild(t); b.appendChild(d);
-    b.addEventListener("click", function () { $("search-input").value = c.title; showCourse(c); });
+    b.addEventListener("click", function () { showCourse(c); });
     li.appendChild(b);
     return li;
   }
 
   function listCourses(list, msg) {
-    hideCourseCards();
     showMessage(msg, false);
     showItems(list.map(function (c) {
       return { label: c.title, sub: c.id + " · " + c.professors.join(", ") + " · " + courseWhen(c),
@@ -659,7 +660,6 @@
   }
 
   function listProfessors(list, msg) {
-    hideCourseCards();
     showMessage(msg, false);
     showItems(list.map(function (p) {
       return { label: p.name, sub: "Professor · " + p.courses.length + " course" + (p.courses.length > 1 ? "s" : ""),
@@ -670,7 +670,7 @@
   // Course list panel (by major and year)
   var cfYear = "";
   function renderCourseList() {
-    if (!C || !CD) { $("courses-panel").hidden = true; return; }
+    if (!C || !CD) { $("tabbtn-courses").hidden = true; return; }
     var ul = $("course-list");
     ul.innerHTML = "";
     var list = C.coursesFor(CD, $("cf-major").value, cfYear);
@@ -1010,27 +1010,36 @@
     if (!t) return;
     $("search-input").value = c.place;
     if (t.room) openRoom(t.building, t.room); else selectBuilding(t.building);
-    var top = $("map-wrap");
-    if (top.scrollIntoView) top.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  // My week: classes grouped by day, Monday first, today marked.
   function renderClasses() {
     var ul = $("class-list");
     ul.innerHTML = "";
+    var today = new Date().getDay(), lastDay = null;
     S.sortClasses(classes).forEach(function (c) {
-      var li = document.createElement("li");
+      if (c.day !== lastDay) {
+        var h = document.createElement("li");
+        h.className = "day" + (c.day === today ? " today" : "");
+        h.textContent = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][c.day];
+        if (c.day === today) { var t = document.createElement("span"); t.className = "today-tag"; t.textContent = "Today"; h.appendChild(t); }
+        ul.appendChild(h);
+        lastDay = c.day;
+      }
+      var li = document.createElement("li"); li.className = "cls";
       var go = document.createElement("button");
       go.type = "button"; go.className = "class-go";
       var when = document.createElement("span"); when.className = "when";
-      when.textContent = DAYS[c.day] + " " + c.start + "–" + c.end;
+      when.textContent = c.start + "–" + c.end;
       var what = document.createElement("span"); what.className = "what";
       what.textContent = c.name;
       var where = document.createElement("span"); where.className = "where";
-      where.textContent = c.place;
+      where.textContent = placeLabel(c.place);
       go.appendChild(when); go.appendChild(what); go.appendChild(where);
+      go.setAttribute("aria-label", DAYS[c.day] + " " + c.start + ", " + c.name + ", " + where.textContent + ". Show on the map");
       go.addEventListener("click", function () { goToClass(c); });
       var del = document.createElement("button");
-      del.type = "button"; del.className = "class-del"; del.setAttribute("aria-label", "Delete " + c.name);
+      del.type = "button"; del.className = "class-del"; del.setAttribute("aria-label", "Delete " + c.name + " on " + DAYS[c.day]);
       del.textContent = "✕";
       del.addEventListener("click", function () {
         classes = classes.filter(function (x) { return x.id !== c.id; }); save("classes", classes); renderClasses();
@@ -1038,19 +1047,251 @@
       li.appendChild(go); li.appendChild(del);
       ul.appendChild(li);
     });
+    $("week-empty").hidden = classes.length > 0;
+    $("week-sub").textContent = classes.length ? classes.length + " class" + (classes.length > 1 ? "es" : "") + " a week · tap one to see the room" : "Your classes, Monday to Sunday";
     renderNextClass();
+    renderReminderStatus();
+  }
+
+  // "M-224" -> "M-224 · M Building (Continuing Education)"
+  function placeLabel(place) {
+    var t = placeTarget(place);
+    if (!t) return place;
+    var name = t.building.shortEn || t.building.nameEn;
+    return place.indexOf(name) >= 0 ? place : place + " · " + name;
   }
 
   function renderNextClass() {
     var n = S.nextClass(classes, new Date());
     var el = $("next-class");
+    $("sched-dot").hidden = !(n && (n.onNow || n.startsIn <= 60));
     if (!n) { el.hidden = true; return; }
     el.hidden = false;
-    el.textContent = (n.onNow ? "Now: " : "Next class " + S.formatStartsIn(n.startsIn) + ": ") +
-      n.cls.name + " · " + n.cls.place + " ›";
-    el.onclick = function () { goToClass(n.cls); };
+    $("next-when").textContent = n.onNow ? "On now" : "Next class · " + S.formatStartsIn(n.startsIn);
+    $("next-name").textContent = n.cls.name;
+    $("next-where").textContent = DAYS[n.cls.day] + " " + n.cls.start + "–" + n.cls.end + " · " + placeLabel(n.cls.place);
+    $("next-go").onclick = function () { goToClass(n.cls); };
   }
   setInterval(renderNextClass, 60000);
+
+  // ---------- Tabs: Campus / Courses / Schedule ----------
+  var TAB_TAGS = {
+    campus: "Buildings, rooms and walking routes",
+    courses: "ISE and IBT courses and professors · 2026 Fall",
+    schedule: "Your classes and reminders"
+  };
+  var currentTab = null;
+  function tabFromHash() {
+    var h = (location.hash || "").replace("#", "");
+    return TAB_TAGS[h] ? h : null;
+  }
+  function setTab(name, initial) {
+    if (!TAB_TAGS[name]) name = "campus";
+    if (name === currentTab) return;
+    var first = currentTab === null;
+    currentTab = name;
+    Object.keys(TAB_TAGS).forEach(function (k) {
+      $("tab-" + k).hidden = k !== name;
+      var b = $("tabbtn-" + k);
+      if (k === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+    $("page-tag").textContent = TAB_TAGS[name];
+    hideSuggest(); hideClassSuggest();
+    if (name === "campus" && map.refresh) setTimeout(map.refresh, 0);
+    if (name === "schedule") renderNextClass();
+    if (tabFromHash() !== name && !(initial && name === "campus" && !location.hash)) {
+      try { history.replaceState(null, "", "#" + name); } catch (e) { location.hash = name; }
+    }
+    if (!first && window.scrollTo) window.scrollTo(0, 0);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".tabbar button"), function (b) {
+    b.addEventListener("click", function () { setTab(b.getAttribute("data-tab")); });
+  });
+  window.addEventListener("hashchange", function () { var t = tabFromHash(); if (t) setTab(t); });
+  Array.prototype.forEach.call(document.querySelectorAll("button.close[data-close]"), function (b) {
+    b.addEventListener("click", function () { $(b.getAttribute("data-close")).hidden = true; });
+  });
+
+  // ---------- Courses tab: search ----------
+  $("course-q").addEventListener("input", function () {
+    var q = $("course-q").value.trim();
+    var box = $("course-results"), ul = $("course-result-list");
+    if (!q || !C || !CD) { box.hidden = true; $("courses-panel").hidden = false; return; }
+    var ps = C.searchProfessors(q, CD, 5), cs = C.searchCourses(q, CD, 30);
+    ul.innerHTML = "";
+    function head(t) { var h = document.createElement("li"); h.className = "group-head"; h.textContent = t; ul.appendChild(h); }
+    if (ps.length && ps[0].score >= 60) {
+      head("Professors");
+      ps.forEach(function (p) {
+        var li = document.createElement("li"), b = document.createElement("button");
+        b.type = "button"; b.className = "course-row";
+        var t = document.createElement("span"); t.className = "t"; t.textContent = p.name;
+        var d = document.createElement("span"); d.className = "d"; d.textContent = "Professor · " + p.courses.length + " course" + (p.courses.length > 1 ? "s" : "");
+        b.appendChild(t); b.appendChild(d);
+        b.addEventListener("click", function () { showProfessor(p.name); });
+        li.appendChild(b); ul.appendChild(li);
+      });
+    }
+    if (cs.length) { head(cs.length + " course" + (cs.length > 1 ? "s" : "")); cs.forEach(function (x) { ul.appendChild(courseRow(x.course)); }); }
+    if (!ul.children.length) {
+      var li = document.createElement("li"); li.className = "empty-row"; li.textContent = "No course or professor matches “" + q + "”.";
+      ul.appendChild(li);
+    }
+    box.hidden = false;
+    $("courses-panel").hidden = true;
+  });
+
+  // ---------- Schedule tab: reminders ----------
+  // While InhaAssist is open (or recently in the background), it checks every 30 seconds
+  // and shows a notification `lead` minutes before each class. Phones stop web apps that
+  // are closed, so the calendar export below is the way to be reminded with the app closed.
+  var M = window.InhaReminders;
+  var rem = load("reminders", { on: false, lead: 20 }) || { on: false, lead: 20 };
+  var sent = (M ? M.pruneSent(load("reminded", {}) || {}, new Date()) : {});
+  var customOpen = false; // the "Other time…" box is being edited
+  var hasNotif = typeof window.Notification !== "undefined";
+  var isiPhone = /iPhone|iPad|iPod/.test(navigator.userAgent || "");
+  var standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+
+  function renderReminderStatus() {
+    var st = $("rem-status");
+    if (!st) return;
+    $("rem-on").checked = !!rem.on;
+    var preset = [5, 10, 15, 20, 30, 45, 60].indexOf(rem.lead) >= 0;
+    if (!customOpen) $("rem-lead").value = preset ? String(rem.lead) : "custom";
+    $("rem-custom-row").hidden = !(customOpen || !preset);
+    if (!customOpen && !preset) $("rem-custom").value = String(rem.lead);
+    $("rem-lead").disabled = !rem.on;
+    $("rem-custom").disabled = $("rem-custom-save").disabled = !rem.on;
+    var cls = "rem-status", text;
+    if (!rem.on) {
+      text = "Off. Turn it on to get a reminder " + rem.lead + " minutes before each class.";
+    } else if (!classes.length) {
+      text = "On, but you have no classes yet. Add them below.";
+      cls += " warn";
+    } else if (hasNotif && Notification.permission === "granted") {
+      text = "On: you'll get a notification " + rem.lead + " minutes before each class while InhaAssist is open or in the background.";
+      cls += " on";
+    } else if (hasNotif && Notification.permission === "denied") {
+      text = "On inside the app only: notifications are blocked for this site. Allow them in your browser's site settings to get them outside the app.";
+      cls += " warn";
+    } else if (!hasNotif && isiPhone && !standalone) {
+      text = "On inside the app only. On iPhone, add InhaAssist to the Home Screen (Share → Add to Home Screen) to get notifications.";
+      cls += " warn";
+    } else if (!hasNotif) {
+      text = "On inside the app only: this browser cannot show notifications.";
+      cls += " warn";
+    } else {
+      text = "On inside the app. Allow notifications when asked to get them outside the app too.";
+      cls += " warn";
+    }
+    st.textContent = text;
+    st.className = cls;
+  }
+
+  function askPermission() {
+    if (!hasNotif || Notification.permission !== "default") return;
+    try {
+      var p = Notification.requestPermission(renderReminderStatus);
+      if (p && p.then) p.then(renderReminderStatus);
+    } catch (e) { /* old browsers */ }
+  }
+
+  function notify(title, body, cls) {
+    // In-app reminder (always)
+    $("toast-title").textContent = title;
+    $("toast-body").textContent = body;
+    $("toast-go").hidden = !cls;
+    $("toast-go").onclick = function () { $("toast").hidden = true; if (cls) goToClass(cls); };
+    $("toast").hidden = false;
+    if (navigator.vibrate) { try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
+    // System notification (when allowed)
+    if (!hasNotif || Notification.permission !== "granted") return;
+    var opts = { body: body, tag: "inhaassist-" + (cls ? cls.id : "test"), icon: "icons/icon-192.png", badge: "icons/icon-192.png" };
+    var viaSW = navigator.serviceWorker && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration() : null;
+    if (viaSW && viaSW.then) {
+      viaSW.then(function (reg) {
+        if (reg && reg.showNotification) return reg.showNotification(title, opts);
+        new Notification(title, opts);
+      }).catch(function () { try { new Notification(title, opts); } catch (e) {} });
+    } else {
+      try { new Notification(title, opts); } catch (e) { /* Android Chrome needs the service worker */ }
+    }
+  }
+  $("toast-close").addEventListener("click", function () { $("toast").hidden = true; });
+
+  function checkReminders() {
+    if (!M || !rem.on) return;
+    var now = new Date();
+    M.dueReminders(classes, now, rem.lead, sent).forEach(function (d) {
+      sent[d.key] = true;
+      notify(d.cls.name + " in " + d.minutesLeft + " min",
+        d.cls.start + " · " + placeLabel(d.cls.place), d.cls);
+    });
+    save("reminded", sent);
+  }
+
+  function initReminders() {
+    renderReminderStatus();
+    $("rem-on").addEventListener("change", function () {
+      rem.on = $("rem-on").checked; save("reminders", rem);
+      if (rem.on) askPermission();
+      renderReminderStatus();
+      checkReminders();
+    });
+    function setLead(min) {
+      rem.lead = min; save("reminders", rem);
+      customOpen = false;
+      renderReminderStatus();
+      checkReminders();
+    }
+    $("rem-lead").addEventListener("change", function () {
+      if ($("rem-lead").value === "custom") {
+        customOpen = true;
+        $("rem-custom-row").hidden = false;
+        $("rem-custom").value = String(rem.lead);
+        $("rem-custom").focus();
+        return;
+      }
+      setLead(parseInt($("rem-lead").value, 10) || 20);
+    });
+    function saveCustom() {
+      var v = parseInt($("rem-custom").value, 10);
+      if (!(v >= 1 && v <= 180)) {
+        $("rem-status").textContent = "Enter a number of minutes from 1 to 180.";
+        $("rem-status").className = "rem-status warn";
+        return;
+      }
+      setLead(v);
+    }
+    $("rem-custom-save").addEventListener("click", saveCustom);
+    $("rem-custom").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); saveCustom(); } });
+    $("rem-test").addEventListener("click", function () {
+      if (rem.on) askPermission();
+      var n = S.nextClass(classes, new Date());
+      notify("Test reminder", n ? "Your next class: " + n.cls.name + " · " + placeLabel(n.cls.place) : "Reminders look like this.", n ? n.cls : null);
+    });
+    $("rem-ics").addEventListener("click", function () {
+      if (!classes.length) { $("rem-status").textContent = "Add your classes first, then add them to your calendar."; $("rem-status").className = "rem-status warn"; return; }
+      var ics = M.toICS(classes, { leadMin: rem.lead, now: new Date(), where: placeLabel });
+      try {
+        var url = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
+        var a = document.createElement("a");
+        a.href = url; a.download = "inha-classes.ics";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+        $("rem-status").textContent = "Calendar file ready: open “inha-classes.ics” and add it to your calendar. Each class repeats weekly with an alarm " + rem.lead + " minutes before.";
+        $("rem-status").className = "rem-status on";
+      } catch (e) {
+        $("rem-status").textContent = "This browser cannot save files. Open InhaAssist in Safari or Chrome to add your classes to the calendar.";
+        $("rem-status").className = "rem-status warn";
+      }
+      window.__inhaICS = ics; // read by e2e tests
+    });
+    setInterval(checkReminders, 30000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) { renderNextClass(); checkReminders(); } });
+    checkReminders();
+  }
 
   // ---------- helpers ----------
   function showMessage(text, isError) {
@@ -1105,7 +1346,9 @@
     var savedMajor = load("major", "ISE");
     if (CD.majors[savedMajor]) $("cf-major").value = savedMajor;
     renderCourseList();
-  } else { $("courses-panel").hidden = true; }
+  } else { $("tabbtn-courses").hidden = true; }
   if (classes.length) $("classes-panel").open = false;
+  setTab(tabFromHash() || "campus", true);
+  initReminders();
   window.__inhaMapKind = map.kind; // read by e2e tests
 })();

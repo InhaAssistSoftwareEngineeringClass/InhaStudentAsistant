@@ -4,7 +4,7 @@
   "private": true,
   "description": "Mobile-first English campus directory for Inha University international students (ISE4133 Team 10).",
   "scripts": {
-    "test": "node --test test/search.test.js test/route.test.js test/courses.test.js",
+    "test": "node --test test/search.test.js test/route.test.js test/courses.test.js test/reminders.test.js",
     "e2e": "node test/e2e.mjs",
     "e2e:offline": "node test/e2e.mjs --offline",
     "start": "npx --yes serve -l 8080 ."
