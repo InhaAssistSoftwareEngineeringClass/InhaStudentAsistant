@@ -6,6 +6,7 @@
 
   var CAMPUS_CENTER = [37.4507, 126.6545];
   var current = null; // selected building
+  var fallbackRoute = null; // route drawn on the offline sketch
 
   // Browser storage for per-phone conveniences (saved places, recent, my classes).
   // It can be unavailable (private mode, blocked site data), so every access is guarded
@@ -103,7 +104,7 @@
       m.on("zoomend", toggleLabels); toggleLabels();
 
       var NORMAL = { radius: 5, fillColor: "#0b4ea2" }, SELECTED = { radius: 9, fillColor: "#d92d20" };
-      var me = null;
+      var routeLayers = [];
       return {
         kind: "leaflet",
         pin: function (b) {
@@ -125,15 +126,25 @@
           m.setView([b.lat, b.lng], 18);
           el.setAttribute("data-pinned", b.id);
         },
-        // Blue "you are here" dot; zoom so both you and the building are visible.
-        showMe: function (lat, lng, b) {
-          if (me) me.remove();
-          me = L.circleMarker([lat, lng], {
-            radius: 8, color: "#ffffff", weight: 3, fillColor: "#1a73e8", fillOpacity: 1
-          }).addTo(m).bindTooltip("You are here", { direction: "bottom", offset: [0, 6] });
-          if (hasLocation(b)) m.fitBounds([[lat, lng], [b.lat, b.lng]], { padding: [40, 40], maxZoom: 18 });
-          else m.setView([lat, lng], 17);
-          el.setAttribute("data-me", "on");
+        // Walking route: a white-edged blue line (dashed when it is only the straight
+        // line), a start marker, and a view that fits the whole route.
+        drawRoute: function (route, startIsMe) {
+          this.clearRoute();
+          var style = route.viaPaths ? {} : { dashArray: "8 10" };
+          routeLayers.push(L.polyline(route.points, { color: "#ffffff", weight: 9, opacity: 0.9 }).addTo(m));
+          routeLayers.push(L.polyline(route.points, Object.assign({ color: "#1a73e8", weight: 5, opacity: 1 }, style)).addTo(m));
+          var s0 = route.points[0];
+          routeLayers.push(L.circleMarker(s0, {
+            radius: 8, color: "#ffffff", weight: 3, fillColor: startIsMe ? "#1a73e8" : "#1a7f37", fillOpacity: 1
+          }).addTo(m).bindTooltip(startIsMe ? "You are here" : "Start", { direction: "bottom", offset: [0, 6] }));
+          m.fitBounds(route.points, { padding: [36, 36], maxZoom: 18 });
+          el.setAttribute("data-route", route.viaPaths ? "paths" : "straight");
+          if (startIsMe) el.setAttribute("data-me", "on");
+        },
+        clearRoute: function () {
+          routeLayers.forEach(function (l) { l.remove(); });
+          routeLayers = [];
+          el.removeAttribute("data-route");
         }
       };
     }
@@ -146,7 +157,13 @@
         drawFallback(el, ok ? b : null);
         el.setAttribute("data-pinned", ok ? b.id : "");
       },
-      showMe: function () { el.setAttribute("data-me", "on"); }
+      drawRoute: function (route, startIsMe) {
+        fallbackRoute = route;
+        drawFallback(el, current);
+        el.setAttribute("data-route", route.viaPaths ? "paths" : "straight");
+        if (startIsMe) el.setAttribute("data-me", "on");
+      },
+      clearRoute: function () { fallbackRoute = null; el.removeAttribute("data-route"); }
     };
   }
 
@@ -161,6 +178,13 @@
     // draw the selected building last so its pin sits on top
     var order = PLACED.filter(function (b) { return !(selected && b.id === selected.id); });
     if (selected && hasLocation(selected)) order.push(selected);
+    // Route line on the sketch (scaled like the dots; may run past the edge for far starts)
+    var routeSvg = "";
+    if (fallbackRoute) {
+      var pts = fallbackRoute.points.map(function (q) { return x(q[1]).toFixed(1) + "," + y(q[0]).toFixed(1); }).join(" ");
+      routeSvg = '<polyline points="' + pts + '" fill="none" stroke="#1a73e8" stroke-width="4" stroke-linecap="round"' +
+        (fallbackRoute.viaPaths ? "" : ' stroke-dasharray="8 8"') + "/>";
+    }
     var dots = order.map(function (b) {
       var sel = selected && b.id === selected.id;
       // With many buildings, only the selected one gets a label so text does not overlap.
@@ -177,7 +201,7 @@
     }).join("");
     el.innerHTML = '<svg class="fallback-map" viewBox="0 0 ' + W + " " + H +
       '" role="img" aria-label="Offline campus sketch">' +
-      '<rect width="' + W + '" height="' + H + '" fill="#e8edf2"/>' + dots +
+      '<rect width="' + W + '" height="' + H + '" fill="#e8edf2"/>' + routeSvg + dots +
       '<text x="8" y="' + (H - 8) + '" font-size="10" fill="#5b6676">Offline sketch — map tiles unavailable</text></svg>';
   }
 
@@ -240,9 +264,12 @@
     // Walking directions
     var links = S.directionsLinks(b);
     var canRoute = hasLocation(b);
-    ["go-kakao", "go-google", "locate"].forEach(function (id) { $(id).hidden = !canRoute; });
-    if (canRoute) { $("go-kakao").href = links.kakao; $("go-google").href = links.google; }
+    $("go-kakao").href = links.kakao; $("go-google").href = links.google;
+    document.querySelector(".directions").hidden = !canRoute;
+    fillRouteFrom(b);
+    map.clearRoute();
     setRouteInfo("", false);
+    $("route-steps").hidden = true;
 
     // Saved / recent
     updateStar();
@@ -311,35 +338,86 @@
   }
 
   // ---------- Walking directions: my location ----------
-  function setRouteInfo(text, isError) {
+  function setRouteInfo(text, isError, ok) {
     var r = $("route-info");
     r.textContent = text;
-    r.className = "route-info" + (isError ? " error" : "");
+    r.className = "route-info" + (isError ? " error" : ok ? " ok" : "");
+    if (!text || isError) $("route-steps").hidden = true;
   }
 
-  $("locate").addEventListener("click", function () {
-    var b = current;
-    if (!b || !hasLocation(b)) return;
-    if (!navigator.geolocation) { setRouteInfo("This browser cannot share your location.", true); return; }
+  // "From" list: my location, then every other place by map number.
+  function fillRouteFrom(dest) {
+    var sel = $("route-from"), keep = sel.value || "me";
+    sel.innerHTML = "";
+    var me = document.createElement("option"); me.value = "me"; me.textContent = "📍 My location"; sel.appendChild(me);
+    BUILDINGS.filter(function (b) { return hasLocation(b) && b !== dest; })
+      .sort(function (a, z) { return (a.mapNo || 99) - (z.mapNo || 99); })
+      .forEach(function (b) {
+        var o = document.createElement("option");
+        o.value = b.id; o.textContent = (b.mapNo ? b.mapNo + " · " : "") + (b.shortEn || b.nameEn);
+        sel.appendChild(o);
+      });
+    sel.value = byId(keep) && keep !== dest.id ? keep : "me";
+  }
+
+  var DIR_WORDS = { "north": "north", "north-east": "north-east", "east": "east", "south-east": "south-east",
+                    "south": "south", "south-west": "south-west", "west": "west", "north-west": "north-west" };
+
+  function showRoute(from, dest, startIsMe, startName) {
+    var R = window.InhaRoute;
+    var route = R.routeBetween(from, dest, window.INHA_PATHS || { nodes: [], edges: [] });
+    map.drawRoute(route, startIsMe);
+    var mins = S.walkingMinutes(route.meters);
+    if (route.viaPaths) {
+      setRouteInfo(S.formatDistance(route.meters) + " · about " + mins + " min walk along campus paths.", false, true);
+    } else {
+      setRouteInfo("About " + S.formatDistance(route.meters) + " · " + mins + " min (straight line). " +
+        (((window.INHA_PATHS || {}).nodes || []).length
+          ? "No drawn path reaches this start point, so follow the walkways you see."
+          : "Campus walkways have not been added to the app yet, so follow the paths you see."), false, true);
+    }
+    var ol = $("route-steps");
+    ol.innerHTML = "";
+    var steps = route.steps.slice(0, 8);
+    steps.forEach(function (st, i) {
+      var li = document.createElement("li");
+      li.textContent = (i === 0 ? "From " + startName + ", head " : "Then ") + DIR_WORDS[st.dir] + " for about " +
+        (Math.round(st.meters / 10) * 10 || st.meters) + "\u00a0m";
+      ol.appendChild(li);
+    });
+    var end = document.createElement("li");
+    end.textContent = "Arrive at " + dest.nameEn;
+    ol.appendChild(end);
+    ol.hidden = false;
+  }
+
+  $("show-route").addEventListener("click", function () {
+    var dest = current;
+    if (!dest || !hasLocation(dest)) return;
+    var fromVal = $("route-from").value;
+    if (fromVal !== "me") {
+      var start = byId(fromVal);
+      showRoute(start, dest, false, start.shortEn || start.nameEn);
+      return;
+    }
+    if (!navigator.geolocation) { setRouteInfo("This browser cannot share your location. Choose a building in “From”.", true); return; }
     if (!window.isSecureContext && location.protocol !== "file:") {
-      setRouteInfo("Location needs the online (https) version of the app.", true); return;
+      setRouteInfo("Location needs the online (https) version of the app. Choose a building in “From”.", true); return;
     }
     setRouteInfo("Finding your location…", false);
-    // Your position is used only on this phone to measure the distance; it is never sent anywhere.
+    // Your position is used only on this phone to draw the route; it is never sent anywhere.
     navigator.geolocation.getCurrentPosition(function (pos) {
       var me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      var d = S.distanceMeters(me, b);
-      map.showMe(me.lat, me.lng, b);
-      if (d > 3000) {
-        setRouteInfo("You are " + S.formatDistance(d) + " away, outside the campus. Use Kakao Map or Google Maps for the route.", false);
-      } else {
-        setRouteInfo("About " + S.formatDistance(d) + " in a straight line, about " +
-          S.walkingMinutes(d) + " min walk. Use Kakao Map or Google Maps for the exact path.", false);
+      if (S.distanceMeters(me, dest) > 3000) {
+        setRouteInfo("You are " + S.formatDistance(S.distanceMeters(me, dest)) +
+          " from campus. Use Kakao Map or Google Maps below to get here first.", false);
+        return;
       }
+      showRoute(me, dest, true, "your location");
     }, function (err) {
       setRouteInfo(err && err.code === 1
-        ? "Location permission was denied. You can still use Kakao Map or Google Maps."
-        : "Could not get your location. Try again outdoors, or use Kakao Map or Google Maps.", true);
+        ? "Location permission was denied. Choose a building in “From” instead."
+        : "Could not get your location. Try again outdoors, or choose a building in “From”.", true);
     }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
   });
 

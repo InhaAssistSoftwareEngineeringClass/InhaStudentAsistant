@@ -126,7 +126,18 @@ button:disabled { background: #c9d0d8; color: #4a5562; cursor: not-allowed; }
 }
 .btn-link.primary { background: #fee500; border-color: #fee500; color: #191919; } /* Kakao yellow */
 button.secondary { background: var(--surface); color: var(--brand); border: 1px solid var(--brand); }
-.route-info { margin: 8px 0 0; font-size: .9rem; min-height: 1.2em; }
+.route-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.route-label { font-size: .9rem; color: var(--muted); }
+.route-from {
+  flex: 1; min-width: 0; font-size: 16px; padding: 10px; min-height: 44px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink);
+}
+.route-info { margin: 10px 0 0; font-size: .95rem; min-height: 1.2em; }
+.route-info.ok { font-weight: 600; color: #0b3a78; }
+.route-steps { margin: 6px 0 0; padding-left: 1.4em; font-size: .9rem; }
+.route-steps li { padding: 2px 0; }
+.other-apps { margin: 10px 0 0; font-size: .85rem; color: var(--muted); }
+.other-apps a { color: var(--brand); font-weight: 600; }
 .route-info.error { color: var(--err-ink); }
 
 /* My classes */

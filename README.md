@@ -33,12 +33,26 @@ and pins still work.
   (Korean room numbers start with the floor: 302 → Floor 3).
 - **Campus map** with English labels for all 24 places (satellite view, no API key).
 - **Floor directory** with a room filter (S2).
-- **Walk there**: walking directions in Kakao Map or Google Maps, and *Show my location* for the
-  distance and walking time. Your position stays on your phone.
+- **Walk there**: the route is drawn **inside InhaAssist** from your location or from any other
+  building, with distance, walking time and simple steps ("head east for about 310 m"). It uses
+  the campus walkways in `data/paths.js` and Dijkstra's shortest-path algorithm (`src/route.js`),
+  works offline and needs no API key. Your position stays on your phone. Kakao Map / Google Maps
+  links remain as an alternative.
 - **Saved and recent places** for one-tap access.
 - **My classes**: add your timetable by hand and see your next class at the top. Stored only on
   your phone; no portal login.
 - **Install as an app / works offline** when opened from the online (https) version.
+
+## Drawing the campus walkways
+
+Routes follow the walkways in `data/paths.js`. Until they are drawn, the app shows a dashed
+straight line and says so.
+
+1. Open `tools/draw-paths.html` in a browser (internet needed for the satellite map).
+2. Click along each walkway; put a point at every corner and every junction. Click an existing
+   point to join it, or click on a line to branch off it. **End line** / `Esc` stops a line.
+3. Draw only where people can walk (gates, paths, squares), not through buildings.
+4. **Download paths.js**, replace `data/paths.js`, run `npm test`.
 
 ## Put it online (GitHub Pages)
 
@@ -52,7 +66,7 @@ Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 27 unit tests: search, timetable lines, directory, directions, classes, data
+npm test                     # 35 unit tests: search, timetable lines, routes, directory, classes, data
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium
 npm run e2e                  # acceptance criteria in a phone-sized browser, saves screenshots
