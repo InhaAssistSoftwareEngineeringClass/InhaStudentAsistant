@@ -87,6 +87,52 @@ await check("Security: HTML in the search box is shown as text, not executed", a
   expectEq(await page.locator("[data-testid=message] img").count(), 0, "img element injected");
 });
 
+// ---------- Suggestions while typing ----------
+await check("Suggestions: typing 'lib' lists the Library, tapping it opens the building", async () => {
+  await page.fill("[data-testid=search-input]", "");
+  await page.type("[data-testid=search-input]", "lib");
+  await page.waitForSelector("[data-testid=suggest] .opt", { timeout: 3000 });
+  const first = await page.textContent("[data-testid=suggest] .opt .en");
+  if (!/Jungseok Memorial Library/.test(first)) throw new Error("first suggestion: " + first);
+  await page.screenshot({ path: path.join(out, "f4-suggestions.png") });
+  await page.click("[data-testid=suggest] .opt >> nth=0");
+  expectEq(await page.textContent("[data-testid=building-name]"), "Jungseok Memorial Library", "opened");
+  expectEq(await page.isHidden("[data-testid=suggest]"), true, "list closes");
+});
+
+await check("Suggestions: 'dorm' offers both dormitories; arrow keys + Enter choose", async () => {
+  await page.fill("[data-testid=search-input]", "dorm");
+  await page.waitForSelector("[data-testid=suggest] .opt");
+  const names = await page.$$eval("[data-testid=suggest] .opt .en", (els) => els.map((e) => e.textContent));
+  expectEq(names.length, 2, "two suggestions");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  expectEq(await page.textContent("[data-testid=building-name]"), "2nd / 3rd Dormitory", "second option chosen");
+});
+
+await check("Suggestions: a spelling mistake ('anniversery') shows 'Did you mean…' and Search still opens it", async () => {
+  await page.fill("[data-testid=search-input]", "anniversery");
+  await page.waitForSelector("[data-testid=suggest] .hint");
+  const hint = await page.textContent("[data-testid=suggest] .hint");
+  if (!/Did you mean/.test(hint)) throw new Error("hint: " + hint);
+  await page.screenshot({ path: path.join(out, "f5-did-you-mean.png") });
+  await page.click("[data-testid=search-submit]");
+  expectEq(await page.textContent("[data-testid=building-name]"), "60th Anniversary Hall", "opened");
+  const msg = await page.textContent("[data-testid=message]");
+  if (!/closest match/.test(msg)) throw new Error("message: " + msg);
+});
+
+await check("Suggestions: a timetable line suggests the room first", async () => {
+  await page.fill("[data-testid=search-input]", "60주년기념관 302");
+  await page.waitForSelector("[data-testid=suggest] .opt.room");
+  const t = await page.textContent("[data-testid=suggest] .opt.room");
+  if (!/Room 302 · 60th Anniversary Hall/.test(t) || !/Floor 3/.test(t)) throw new Error("room suggestion: " + t);
+  await page.click("[data-testid=suggest] .opt.room");
+  const rooms = await page.$$eval("[data-testid=floor-list] [data-room]", (els) => els.map((e) => e.dataset.room));
+  expectEq(rooms.join(","), "302", "jumped to room");
+});
+
 // ---------- Final-demo features ----------
 await check("Schedule line '60주년기념관 302' opens the building at Room 302, Floor 3", async () => {
   await search("60주년기념관 302");

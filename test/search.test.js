@@ -247,3 +247,53 @@ test("Classes are listed Monday to Sunday, then by start time", () => {
   ]);
   assert.deepEqual(sorted.map((c) => c.day + "@" + c.start), ["1@09:00", "1@13:00", "3@09:00", "0@10:00"]);
 });
+
+// ---------- Suggestions while typing / forgiving search ----------
+test("Suggestions: a few letters already list the right building first", () => {
+  const first = (q) => S.suggestBuildings(q, BUILDINGS, 6)[0].building.id;
+  assert.equal(first("lib"), "LIB");
+  assert.equal(first("hi"), "HT");
+  assert.equal(first("anni"), "B60");
+  assert.equal(first("gym"), "GYM");
+  assert.equal(first("west"), "WEST");
+  assert.equal(first("하이"), "HT");
+});
+
+test("Suggestions: several matches are all offered (e.g. 'dorm', 'bui', 'inha')", () => {
+  const ids = (q) => S.suggestBuildings(q, BUILDINGS, 8).map((x) => x.building.id);
+  assert.deepEqual(ids("dorm").sort(), ["DORM1", "DORM23"]);
+  for (const id of ["B2", "B4", "B5", "B6"]) assert.ok(ids("bui").includes(id), "bui -> " + id);
+  assert.deepEqual(ids("inha").sort(), ["DREAM", "HT"]);
+});
+
+test("Search: words can be shortened and in any order ('anniv hall', 'build 5', 'center student')", () => {
+  for (const [q, id] of [["anniv hall", "B60"], ["build 5", "B5"], ["center student", "B7"],
+                         ["hi te", "HT"], ["second dorm", "DORM23"], ["first dorm", "DORM1"]]) {
+    const r = S.searchBuildings(q, BUILDINGS);
+    assert.equal(r.status, "found", q);
+    assert.equal(r.matches[0].id, id, q);
+    assert.ok(!r.fuzzy, q + " is not a spelling guess");
+  }
+});
+
+test("Search: small spelling mistakes still find the building (marked as a guess)", () => {
+  for (const [q, id] of [["libary", "LIB"], ["anniversery", "B60"], ["studnt center", "B7"],
+                         ["buidling 5", "B5"], ["gymnasuim", "GYM"], ["60th aniversary", "B60"]]) {
+    const r = S.searchBuildings(q, BUILDINGS);
+    assert.equal(r.status, "found", q);
+    assert.equal(r.matches[0].id, id, q);
+  }
+  assert.equal(S.searchBuildings("libary", BUILDINGS).fuzzy, true);
+});
+
+test("Search: numbers must match exactly, and nonsense finds nothing", () => {
+  assert.equal(S.searchBuildings("buidling 5", BUILDINGS).matches[0].id, "B5");
+  assert.ok(!S.suggestBuildings("building 5", BUILDINGS, 8).some((x) => x.building.id === "MAIN"), "Building 1 not offered for 5");
+  for (const q of ["XYZ99", "xy", "qqqq"]) assert.equal(S.searchBuildings(q, BUILDINGS).status, "not-found", q);
+});
+
+test("Edit distance counts swaps as one mistake", () => {
+  assert.equal(S.editDistance("libary", "library", 2), 1);
+  assert.equal(S.editDistance("studnet", "student", 2), 1);
+  assert.equal(S.editDistance("abc", "xyz", 1), 2); // stops early above the limit
+});

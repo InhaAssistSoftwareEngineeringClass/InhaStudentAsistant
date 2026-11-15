@@ -160,11 +160,11 @@
     b(23, "PARK", "Parking Lot", "비룡주차장", ["Biryong Parking Lot", "Parking", "주차장"], "Car park",
       { lat: 37.450187, lng: 126.650516, coordStatus: "verified", coordSource: "Google Maps Plus Code FM22+36C", verifiedOn: "2026-10-16" }),
     b(24, "DORM1", "1st Dormitory", "웅비재 (제1생활관)",
-      ["Dormitory 1", "Dorm 1", "First Dormitory", "Woongbi-jae", "Woongbijae", "웅비재", "제1생활관", "제1기숙사"],
+      ["Dormitory 1", "Dorm 1", "First Dormitory", "First Dorm", "Woongbi-jae", "Woongbijae", "웅비재", "제1생활관", "제1기숙사"],
       "Student dormitory",
       { lat: 37.446887, lng: 126.654141, coordStatus: "verified", coordSource: "Google Maps Plus Code CMW3+QM2", verifiedOn: "2026-10-16" }),
     b(25, "DORM23", "2nd / 3rd Dormitory", "비룡재 (제2·3생활관)",
-      ["Dormitory 2", "Dormitory 3", "Dorm 2", "Dorm 3", "2nd Dormitory", "3rd Dormitory", "Biryong-jae",
+      ["Dormitory 2", "Dormitory 3", "Dorm 2", "Dorm 3", "2nd Dormitory", "3rd Dormitory", "Second Dormitory", "Third Dormitory", "Biryong-jae",
        "Biryongjae", "비룡재", "제2생활관", "제3생활관"],
       "Student dormitories",
       { lat: 37.447687, lng: 126.659437, coordStatus: "verified", coordSource: "Google Maps Plus Code CMX5+3Q", verifiedOn: "2026-10-16", shortEn: "2nd/3rd Dormitory" })

@@ -24,9 +24,14 @@
     <!-- S1: building search -->
     <form id="search-form" class="search" role="search" autocomplete="off">
       <label for="search-input" class="sr-only">Building, or building and room from your timetable</label>
-      <input id="search-input" name="q" type="search"
-             placeholder="e.g. 60주년기념관 302, 2남301, Library"
-             maxlength="60" data-testid="search-input">
+      <div class="search-box">
+        <input id="search-input" name="q" type="search"
+               placeholder="e.g. Library, 60주년기념관 302, 2남301"
+               maxlength="60" data-testid="search-input"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
+        <!-- Suggestions while typing -->
+        <ul id="suggest" class="suggest" role="listbox" aria-label="Suggestions" data-testid="suggest" hidden></ul>
+      </div>
       <button type="submit" data-testid="search-submit">Search</button>
     </form>
 
