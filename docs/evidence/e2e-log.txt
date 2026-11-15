@@ -21,6 +21,8 @@ PASS Schedule line '2남301' finds Building #2 and says to look on Floor 3
 PASS Walk there: Kakao and Google links point to the building
 PASS Route from my location: drawn in the app along the mapped walkways
 PASS Route from another building follows the campus paths
+PASS Preview the walk: live guidance with turn, distance left, voice text and arrival
+PASS Start walking: follows the phone's GPS along the route, reroutes when off it, arrives
 PASS Save a place: star stays after reloading the page
 PASS My classes: add a class, see it listed and as the next class
 PASS My classes: an unknown room is refused with a clear message

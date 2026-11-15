@@ -253,6 +253,52 @@ await check("Route from another building follows the campus paths", async () => 
   await page.locator("[data-testid=building-card]").screenshot({ path: path.join(out, "f2-walk-there.png") });
 });
 
+await check("Preview the walk: live guidance with turn, distance left, voice text and arrival", async () => {
+  await page.evaluate(() => { window.__inhaDemoMs = 40; });
+  await page.selectOption("[data-testid=route-from]", "MAIN");
+  await page.click("[data-testid=show-route]");
+  expectEq(await page.isVisible("[data-testid=walk-actions]"), true, "walk buttons");
+  await page.click("[data-testid=walk-demo]");
+  expectEq(await page.isVisible("[data-testid=nav]"), true, "guidance panel");
+  await page.waitForFunction(() => /min · arrive \d\d:\d\d/.test(document.querySelector("[data-testid=nav-left]").textContent));
+  const now = await page.textContent("[data-testid=nav-now]");
+  if (!/^Head (north|east|south|west)/.test(now)) throw new Error("now: " + now);
+  await page.evaluate(() => document.getElementById("map-wrap").scrollIntoView());
+  await page.screenshot({ path: path.join(out, "f12-walking.png") });
+  await page.waitForFunction(() => /You have arrived/.test(document.querySelector("[data-testid=nav-dist]").textContent), null, { timeout: 15000 });
+  const spoken = await page.evaluate(() => window.__inhaNav.spoken);
+  if (!/^Preview of the walk/.test(spoken[0]) || !spoken.some((t) => /^Head .* for \d+ meters/.test(t)) ||
+      spoken[spoken.length - 1] !== "You have arrived at Inha Hi-Tech Center.") throw new Error("spoken: " + spoken.join(" | "));
+  await page.evaluate(() => document.getElementById("map-wrap").scrollIntoView());
+  await page.screenshot({ path: path.join(out, "f13-arrived.png") });
+  await page.click("[data-testid=nav-stop]");
+  expectEq(await page.isHidden("[data-testid=nav]"), true, "panel closes");
+});
+
+await check("Start walking: follows the phone's GPS along the route, reroutes when off it, arrives", async () => {
+  await page.context().setGeolocation({ latitude: 37.4479, longitude: 126.6536 });
+  await page.click("[data-testid=walk-start]");
+  await page.waitForSelector("[data-testid=nav]:not([hidden])");
+  await page.waitForFunction(() => window.__inhaNav && window.__inhaNav.lastG);
+  const route = await page.evaluate(() => window.__inhaNav.route.points);
+  const left0 = await page.textContent("[data-testid=nav-left]");
+  // walk to the middle of the route
+  const mid = route[Math.floor(route.length / 2)];
+  await page.context().setGeolocation({ latitude: mid[0], longitude: mid[1] });
+  await page.waitForFunction((l0) => document.querySelector("[data-testid=nav-left]").textContent !== l0, left0, { timeout: 5000 });
+  // two fixes 120 m off the route -> a new route from there
+  await page.context().setGeolocation({ latitude: mid[0] - 0.0011, longitude: mid[1] });
+  await page.waitForTimeout(300);
+  await page.context().setGeolocation({ latitude: mid[0] - 0.00111, longitude: mid[1] + 0.00001 });
+  await page.waitForFunction(() => window.__inhaNav.spoken.includes("Rerouting."), null, { timeout: 5000 });
+  // reach the building
+  const end = route[route.length - 1];
+  await page.context().setGeolocation({ latitude: end[0], longitude: end[1] });
+  await page.waitForFunction(() => /You have arrived/.test(document.querySelector("[data-testid=nav-dist]").textContent), null, { timeout: 5000 });
+  await page.click("[data-testid=nav-stop]");
+  await page.context().setGeolocation({ latitude: 37.4479, longitude: 126.6536 });
+});
+
 await check("Save a place: star stays after reloading the page", async () => {
   await page.click("[data-testid=save-btn]");
   expectEq((await page.textContent("[data-testid=save-btn]")).trim(), "★ Saved", "star label");

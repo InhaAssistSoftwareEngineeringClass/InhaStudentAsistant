@@ -8,9 +8,9 @@
  *   still show offline.
  * - Class reminders: tapping a reminder notification opens the app on the Schedule tab.
  */
-var VERSION = "inhaassist-v8";
+var VERSION = "inhaassist-v9";
 var APP_FILES = [
-  "./", "index.html", "styles.css", "src/app.js", "src/search.js", "src/route.js", "src/courses.js", "src/reminders.js", "data/buildings.js", "data/paths.js", "data/courses.js",
+  "./", "index.html", "styles.css", "src/app.js", "src/search.js", "src/route.js", "src/courses.js", "src/reminders.js", "src/nav.js", "data/buildings.js", "data/paths.js", "data/courses.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"
 ];
 // Best effort: if the CDN is unreachable at install time the app still installs
