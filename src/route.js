@@ -185,7 +185,7 @@
 
   function straight(from, to) {
     var pts = [[from.lat, from.lng], [to.lat, to.lng]];
-    return { points: pts, meters: dist(from, to), viaPaths: false, steps: stepsOf(pts) };
+    return { points: pts, names: [""], meters: dist(from, to), viaPaths: false, steps: stepsOf(pts) };
   }
 
   // from, to: { lat, lng }. opts.snapMeters: how far a point may be from a path (default 120).
@@ -218,7 +218,7 @@
     r.path.forEach(function (id) { pts.push([g.nodes[id].lat, g.nodes[id].lng]); });
     pts.push([to.lat, to.lng]);
     var names = [""].concat(r.names, [""]);
-    return { points: pts, meters: total, viaPaths: true, steps: stepsOf(pts, names) };
+    return { points: pts, names: names, meters: total, viaPaths: true, steps: stepsOf(pts, names) };
   }
 
   var api = {

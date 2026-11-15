@@ -74,6 +74,10 @@
           </div>
           <p id="route-info" class="route-info" role="status" aria-live="polite" data-testid="route-info"></p>
           <ol id="route-steps" class="route-steps" data-testid="route-steps" hidden></ol>
+          <div id="walk-actions" class="walk-actions" data-testid="walk-actions" hidden>
+            <button id="walk-start" type="button" data-testid="walk-start">▶ Start walking</button>
+            <button id="walk-demo" type="button" class="secondary" data-testid="walk-demo">Preview the walk</button>
+          </div>
           <p id="route-credit" class="note-small" data-testid="route-credit" hidden>Walkways and street names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
           <p class="other-apps">Or open in
             <a id="go-kakao" target="_blank" rel="noopener noreferrer" data-testid="go-kakao">Kakao Map</a> ·
@@ -255,6 +259,24 @@
     <button id="toast-close" type="button" class="close" aria-label="Dismiss">✕</button>
   </div>
 
+  <!-- Live walking guidance (like a maps app) -->
+  <div id="nav" class="nav" role="region" aria-label="Walking guidance" data-testid="nav" hidden>
+    <div class="nav-top">
+      <div class="nav-turn" aria-hidden="true"><span id="nav-arrow">↑</span></div>
+      <div class="nav-txt">
+        <b id="nav-dist" data-testid="nav-dist"></b>
+        <span id="nav-now" data-testid="nav-now"></span>
+        <span id="nav-then" class="then" data-testid="nav-then"></span>
+      </div>
+      <button id="nav-voice" type="button" class="nav-voice" aria-pressed="true" data-testid="nav-voice" aria-label="Voice guidance on">🔊</button>
+    </div>
+    <div class="nav-bottom">
+      <span id="nav-left" data-testid="nav-left"></span>
+      <button id="nav-center" type="button" class="secondary" data-testid="nav-center" hidden>Re-center</button>
+      <button id="nav-stop" type="button" data-testid="nav-stop">End</button>
+    </div>
+  </div>
+
   <!-- Bottom tabs: places / courses / my schedule -->
   <nav class="tabbar" aria-label="Sections" data-testid="tabbar">
     <button type="button" id="tabbtn-campus" data-tab="campus" aria-current="page" data-testid="tabbtn-campus">
@@ -281,6 +303,7 @@
   <script src="data/courses.js"></script>
   <script src="src/courses.js"></script>
   <script src="src/reminders.js"></script>
+  <script src="src/nav.js"></script>
   <script src="src/app.js"></script>
   <script>
     // Install as an app / work offline. Service workers only run on http(s), not file://.

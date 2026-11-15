@@ -8,6 +8,7 @@
   var current = null; // selected building
   var C = window.InhaCourses, CD = window.INHA_COURSES; // courses (optional: app works without them)
   var fallbackRoute = null; // route drawn on the offline sketch
+  var fallbackMe = null;    // walker's position on the offline sketch
 
   // Browser storage for per-phone conveniences (saved places, recent, my classes).
   // It can be unavailable (private mode, blocked site data), so every access is guarded
@@ -105,6 +106,7 @@
       m.on("zoomend", toggleLabels); toggleLabels();
 
       var NORMAL = { radius: 5, fillColor: "#0b4ea2" }, SELECTED = { radius: 9, fillColor: "#d92d20" };
+      var meMarker = null, accCircle = null;
       var routeLayers = [];
       return {
         kind: "leaflet",
@@ -147,7 +149,34 @@
           routeLayers.forEach(function (l) { l.remove(); });
           routeLayers = [];
           el.removeAttribute("data-route");
-        }
+        },
+        // Live walking: the route still to walk, the walker's dot (with heading) and accuracy circle.
+        navUpdate: function (remaining, me, acc, heading, follow) {
+          if (routeLayers.length >= 2) {
+            routeLayers[0].setLatLngs(remaining); routeLayers[1].setLatLngs(remaining);
+            for (var i = 2; i < routeLayers.length; i++) routeLayers[i].remove();
+            routeLayers.length = 2;
+          }
+          if (!meMarker) {
+            meMarker = L.marker(me, {
+              icon: L.divIcon({ className: "me-icon", html: '<div class="me-dot no-heading"><i></i></div>', iconSize: [22, 22], iconAnchor: [11, 11] }),
+              interactive: false, keyboard: false, zIndexOffset: 1000
+            }).addTo(m);
+            accCircle = L.circle(me, { radius: acc || 10, color: "#1a73e8", weight: 1, fillColor: "#1a73e8", fillOpacity: .12, interactive: false }).addTo(m);
+          } else { meMarker.setLatLng(me); accCircle.setLatLng(me); accCircle.setRadius(acc || 10); }
+          var dot = meMarker.getElement && meMarker.getElement() && meMarker.getElement().querySelector(".me-dot");
+          if (dot) {
+            dot.classList.toggle("no-heading", heading == null);
+            if (heading != null) dot.querySelector("i").style.transform = "rotate(" + Math.round(heading) + "deg)";
+          }
+          if (follow) m.setView(me, Math.max(m.getZoom(), 18), { animate: true });
+          el.setAttribute("data-nav", "on");
+        },
+        clearMe: function () {
+          if (meMarker) { meMarker.remove(); accCircle.remove(); meMarker = accCircle = null; }
+          el.removeAttribute("data-nav");
+        },
+        onUserMove: function (fn) { m.on("dragstart", fn); }
       };
     }
 
@@ -166,7 +195,15 @@
         el.setAttribute("data-route", route.viaPaths ? "paths" : "straight");
         if (startIsMe) el.setAttribute("data-me", "on");
       },
-      clearRoute: function () { fallbackRoute = null; el.removeAttribute("data-route"); }
+      clearRoute: function () { fallbackRoute = null; el.removeAttribute("data-route"); },
+      navUpdate: function (remaining, me) {
+        fallbackRoute = { points: remaining, viaPaths: true };
+        fallbackMe = me;
+        drawFallback(el, current);
+        el.setAttribute("data-nav", "on");
+      },
+      clearMe: function () { fallbackMe = null; drawFallback(el, current); el.removeAttribute("data-nav"); },
+      onUserMove: function () {}
     };
   }
 
@@ -202,9 +239,11 @@
         (sel ? 13 : 11) + '" font-weight="' + (sel ? 700 : 400) + '" fill="#1b2430">' +
         escapeHtml(b.nameEn) + "</text></g>";
     }).join("");
+    var meSvg = fallbackMe ? '<circle data-me="on" cx="' + x(fallbackMe[1]).toFixed(1) + '" cy="' + y(fallbackMe[0]).toFixed(1) +
+      '" r="8" fill="#1a73e8" stroke="#fff" stroke-width="3"/>' : "";
     el.innerHTML = '<svg class="fallback-map" viewBox="0 0 ' + W + " " + H +
       '" role="img" aria-label="Offline campus sketch">' +
-      '<rect width="' + W + '" height="' + H + '" fill="#e8edf2"/>' + routeSvg + dots +
+      '<rect width="' + W + '" height="' + H + '" fill="#e8edf2"/>' + routeSvg + dots + meSvg +
       '<text x="8" y="' + (H - 8) + '" font-size="10" fill="#5b6676">Offline sketch — map tiles unavailable</text></svg>';
   }
 
@@ -411,6 +450,7 @@
 
   function selectBuilding(b) {
     setTab("campus");
+    if (nav && b !== current) stopWalk();
     current = b;
     clearChoices();
     showMessage(hasLocation(b)
@@ -696,11 +736,12 @@
   });
 
   // ---------- Walking directions: my location ----------
+  var lastRoute = null;
   function setRouteInfo(text, isError, ok) {
     var r = $("route-info");
     r.textContent = text;
     r.className = "route-info" + (isError ? " error" : ok ? " ok" : "");
-    if (!text || isError) $("route-steps").hidden = true;
+    if (!text || isError) { $("route-steps").hidden = true; $("walk-actions").hidden = true; }
   }
 
   // "From" list: my location, then every other place by map number.
@@ -725,7 +766,9 @@
     var R = window.InhaRoute;
     var P = window.INHA_PATHS || { nodes: [], edges: [] };
     var route = R.routeBetween(from, dest, P);
+    lastRoute = route;
     map.drawRoute(route, startIsMe);
+    $("walk-actions").hidden = false;
     var mins = S.walkingMinutes(route.meters);
     var hasPaths = !!((P.pts && P.pts.length) || (P.nodes && P.nodes.length));
     if (route.viaPaths) {
@@ -792,6 +835,212 @@
         : "Could not get your location. Try again outdoors, or choose a building in “From”.", true);
     }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
   });
+
+  // ---------- Start walking: live position, turn-by-turn and voice ----------
+  // Uses the phone's GPS (watchPosition) while walking. The position stays on the phone.
+  var N = window.InhaNav, nav = null;
+  var voiceOn = load("voice", true) !== false;
+  var ARROWS = { "straight": "↑", "slight left": "↖", "left": "←", "sharp left": "↙",
+                 "slight right": "↗", "right": "→", "sharp right": "↘", "u-turn": "↶" };
+
+  function canSpeak() { return typeof window.speechSynthesis !== "undefined" && typeof window.SpeechSynthesisUtterance !== "undefined"; }
+  function speak(text, urgent) {
+    if (!text) return;
+    if (nav) nav.spoken.push(text); // read by e2e tests
+    if (!voiceOn || !canSpeak()) return;
+    try {
+      if (urgent) speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US"; u.rate = 1;
+      speechSynthesis.speak(u);
+    } catch (e) { /* no voice on this device */ }
+  }
+  function renderVoice() {
+    var b = $("nav-voice");
+    b.textContent = voiceOn ? "🔊" : "🔇";
+    b.setAttribute("aria-pressed", voiceOn ? "true" : "false");
+    b.setAttribute("aria-label", voiceOn ? "Voice guidance on" : "Voice guidance off");
+    b.hidden = !canSpeak();
+  }
+  $("nav-voice").addEventListener("click", function () {
+    voiceOn = !voiceOn; save("voice", voiceOn); renderVoice();
+    if (!voiceOn && canSpeak()) speechSynthesis.cancel();
+    else if (nav && nav.lastG) speak(N.sentence(nav.lastG, nav.dest.nameEn), true);
+  });
+
+  function clockIn(min) {
+    var d = new Date(Date.now() + min * 60000);
+    return (d.getHours() < 10 ? "0" : "") + d.getHours() + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes();
+  }
+
+  function beginWalk(route, dest, demo) {
+    stopWalk(true);
+    nav = { route: route, dest: dest, demo: demo, hint: 0, off: 0, follow: true, voice: {}, spoken: [],
+            watch: null, timer: null, last: null, wake: null, lastG: null };
+    window.__inhaNav = nav; // read by e2e tests
+    lastRoute = route;
+    map.drawRoute(route, true);
+    document.body.classList.add("navigating");
+    $("nav").hidden = false; $("nav").classList.remove("arrived");
+    $("nav-stop").textContent = "End";
+    $("nav-center").hidden = true;
+    renderVoice();
+    setTimeout(function () {
+      if (map.refresh) map.refresh();
+      var w = $("map-wrap");
+      if (w.scrollIntoView) w.scrollIntoView({ block: "start" });
+    }, 50);
+    keepAwake();
+    speak(demo ? "Preview of the walk to " + dest.nameEn + "." : "Starting the walk to " + dest.nameEn + ".", true);
+  }
+
+  function keepAwake() {
+    if (!nav || !navigator.wakeLock || !navigator.wakeLock.request) return;
+    navigator.wakeLock.request("screen").then(function (l) { if (nav) nav.wake = l; else l.release(); }).catch(function () {});
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && nav && !nav.done) keepAwake(); });
+
+  function onWalkPosition(lat, lng, acc, heading) {
+    if (!nav || nav.done) return;
+    var pos = [lat, lng];
+    if (heading == null && nav.last && N.dist(nav.last, pos) > 3) heading = N.bearing(nav.last, pos);
+    if (heading == null) heading = nav.heading;
+    if (!nav.last || N.dist(nav.last, pos) > 3) nav.last = pos;
+    nav.heading = heading;
+    var g = N.guidance(nav.route, pos, nav.hint);
+    nav.hint = g.seg; nav.lastG = g;
+
+    if (g.offRoute) {
+      nav.off++;
+      if (nav.off >= 2 && !nav.demo) { // two fixes in a row away from the line: new route from here
+        var R = window.InhaRoute, P = window.INHA_PATHS || { nodes: [], edges: [] };
+        nav.route = R.routeBetween({ lat: lat, lng: lng }, nav.dest, P);
+        nav.hint = 0; nav.off = 0; nav.voice = { started: true };
+        lastRoute = nav.route;
+        map.drawRoute(nav.route, true);
+        speak("Rerouting.", true);
+        g = N.guidance(nav.route, pos, 0); nav.lastG = g;
+      }
+    } else nav.off = 0;
+
+    if (g.arrived) { arrive(); return; }
+    var remaining = [g.point].concat(nav.route.points.slice(g.seg + 1));
+    map.navUpdate(remaining, pos, acc, heading, nav.follow);
+
+    var mins = S.walkingMinutes(g.remaining);
+    $("nav-arrow").textContent = g.last ? "↑" : (ARROWS[g.turn] || "↑");
+    $("nav-dist").textContent = S.formatDistance(g.toTurn);
+    $("nav-now").textContent = (g.offRoute ? "Off the route · " : "") + "Head " + g.dir + (g.name ? " on " + g.name : "");
+    $("nav-then").textContent = N.sentence(g, nav.dest.nameEn);
+    $("nav-left").textContent = S.formatDistance(g.remaining) + " · " + mins + " min · arrive " + clockIn(mins);
+    speak(N.speechFor(g, nav.voice, nav.dest.nameEn), false);
+  }
+
+  function arrive() {
+    nav.done = true;
+    stopTracking();
+    map.navUpdate([nav.route.points[nav.route.points.length - 1]], nav.last || nav.route.points[nav.route.points.length - 1], 5, null, nav.follow);
+    $("nav").classList.add("arrived");
+    $("nav-arrow").textContent = "✓";
+    $("nav-dist").textContent = "You have arrived";
+    $("nav-now").textContent = nav.dest.nameEn;
+    $("nav-then").textContent = S.hasDirectory(nav.dest) ? "Open “View Directory” to find your room." : "";
+    $("nav-left").textContent = "";
+    $("nav-stop").textContent = "Done";
+    $("nav-center").hidden = true;
+    speak(N.speechFor({ arrived: true }, nav.voice, nav.dest.nameEn), true);
+  }
+
+  function stopTracking() {
+    if (!nav) return;
+    if (nav.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(nav.watch);
+    if (nav.timer) clearInterval(nav.timer);
+    nav.watch = nav.timer = null;
+    if (nav.wake) { try { nav.wake.release(); } catch (e) {} nav.wake = null; }
+  }
+
+  function stopWalk(quiet) {
+    if (!nav) return;
+    stopTracking();
+    if (canSpeak() && !quiet) { try { speechSynthesis.cancel(); } catch (e) {} }
+    nav = null;
+    $("nav").hidden = true;
+    document.body.classList.remove("navigating");
+    map.clearMe();
+    setTimeout(function () { if (map.refresh) map.refresh(); }, 50);
+  }
+  $("nav-stop").addEventListener("click", function () { stopWalk(); });
+  $("nav-center").addEventListener("click", function () {
+    if (!nav) return;
+    nav.follow = true; $("nav-center").hidden = true;
+    if (nav.last) onWalkPosition(nav.last[0], nav.last[1], null, nav.heading);
+  });
+  map.onUserMove(function () { if (nav && !nav.done) { nav.follow = false; $("nav-center").hidden = false; } });
+
+  // Real walk: route from where the phone is now, then follow the GPS.
+  $("walk-start").addEventListener("click", function () {
+    var dest = current;
+    if (!dest || !hasLocation(dest)) return;
+    // iPhone only lets a page speak after a tap: say something right away, inside this tap.
+    if (voiceOn && canSpeak()) { try { speechSynthesis.speak(new SpeechSynthesisUtterance("")); } catch (e) {} }
+    whereAmI(function (me) {
+      var R = window.InhaRoute, P = window.INHA_PATHS || { nodes: [], edges: [] };
+      beginWalk(R.routeBetween(me, dest, P), dest, false);
+      nav.watch = navigator.geolocation.watchPosition(function (pos) {
+        var c = pos.coords;
+        onWalkPosition(c.latitude, c.longitude, c.accuracy,
+          typeof c.heading === "number" && !isNaN(c.heading) && c.speed > 0.5 ? c.heading : null);
+      }, function (err) {
+        if (nav && err && err.code === 1) { setRouteInfo("Location permission was denied, so the walk stopped.", true); stopWalk(); }
+      }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+      onWalkPosition(me.lat, me.lng, me.acc, null);
+    });
+  });
+
+  // Preview: a dot walks the shown route at about 8× walking speed (for demos indoors).
+  $("walk-demo").addEventListener("click", function () {
+    if (!lastRoute || !current) return;
+    if (voiceOn && canSpeak()) { try { speechSynthesis.speak(new SpeechSynthesisUtterance("")); } catch (e) {} }
+    beginWalk(lastRoute, current, true);
+    var pts = lastRoute.points, cum = [0];
+    for (var i = 1; i < pts.length; i++) cum.push(cum[i - 1] + N.dist(pts[i - 1], pts[i]));
+    var d = 0, STEP = 6, n = nav;
+    function tick() {
+      if (nav !== n || n.done) return;
+      d = Math.min(d + STEP, cum[cum.length - 1]);
+      var k = 1; while (k < cum.length - 1 && cum[k] < d) k++;
+      var f = (d - cum[k - 1]) / ((cum[k] - cum[k - 1]) || 1);
+      var p = [pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * f, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * f];
+      onWalkPosition(p[0], p[1], 6, N.bearing(pts[k - 1], pts[k]));
+    }
+    tick();
+    nav.timer = setInterval(tick, window.__inhaDemoMs || 500);
+  });
+
+  // The phone's position once, with the same checks as "Show route".
+  function whereAmI(done) {
+    if (!navigator.geolocation) { setRouteInfo("This browser cannot share your location.", true); return; }
+    if (!window.isSecureContext && location.protocol !== "file:") {
+      setRouteInfo("Walking with your location needs the online (https) version of the app. Try “Preview the walk”.", true); return;
+    }
+    setRouteInfo("Finding your location…", false);
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var me = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
+      var P = window.INHA_PATHS || {};
+      var near = P.bounds ? window.InhaRoute.covers(P, me) : S.distanceMeters(me, current) <= 3000;
+      if (!near) {
+        setRouteInfo("You are " + S.formatDistance(S.distanceMeters(me, current)) +
+          " from campus, outside the area the app has walkways for. Use Kakao Map or Google Maps below (they include buses and the subway).", false);
+        return;
+      }
+      setRouteInfo("Walking to " + current.nameEn + " with live guidance.", false, true);
+      done(me);
+    }, function (err) {
+      setRouteInfo(err && err.code === 1
+        ? "Location permission was denied. Allow location for this site to walk with the app, or try “Preview the walk”."
+        : "Could not get your location. Try again outdoors.", true);
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+  }
 
   // ---------- Saved and recent places ----------
   var saved = (load("saved", []) || []).filter(byId);
@@ -1096,6 +1345,7 @@
       if (k === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
     $("page-tag").textContent = TAB_TAGS[name];
+    document.body.setAttribute("data-tab", name);
     hideSuggest(); hideClassSuggest();
     if (name === "campus" && map.refresh) setTimeout(map.refresh, 0);
     if (name === "schedule") renderNextClass();

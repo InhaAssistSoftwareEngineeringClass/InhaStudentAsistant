@@ -338,3 +338,44 @@ button.secondary { background: var(--surface); color: var(--brand); border: 1px 
 
 @media (prefers-reduced-motion: reduce) { .switch .track, .switch .knob { transition: none; } }
 .course-list .empty-row { padding: 10px 2px; color: var(--muted); border: 0; }
+
+/* ---------- Live walking guidance ---------- */
+.walk-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.walk-actions button { flex: 1 1 160px; }
+#walk-start { background: #1a7f37; }
+.nav {
+  position: fixed; z-index: 3200; left: 0; right: 0;
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+  max-width: 640px; margin: 0 auto;
+  background: #0f3d2a; color: #fff; border-radius: 14px 14px 0 0;
+  padding: 12px max(14px, env(safe-area-inset-right, 0px)) 10px max(14px, env(safe-area-inset-left, 0px));
+  box-shadow: 0 -6px 24px rgba(16, 24, 40, .25);
+}
+body:not([data-tab="campus"]) .nav { display: none; }
+.nav-top { display: flex; align-items: center; gap: 12px; }
+.nav-turn {
+  flex: none; width: 52px; height: 52px; border-radius: 12px; background: #1a7f37;
+  display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 700; line-height: 1;
+}
+.nav-txt { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.nav-txt b { font-size: 1.35rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.nav-txt span { font-size: .95rem; overflow-wrap: anywhere; }
+.nav-txt .then { color: #b7e4c7; font-size: .88rem; }
+.nav-voice { flex: none; min-width: 44px; padding: 8px; background: rgba(255,255,255,.12); font-size: 1.2rem; }
+.nav-voice[aria-pressed="false"] { opacity: .6; }
+.nav-bottom { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.18); }
+.nav-bottom span { flex: 1; min-width: 0; font-size: .9rem; color: #d7efe0; font-variant-numeric: tabular-nums; }
+.nav-bottom button { min-height: 40px; padding: 8px 14px; }
+#nav-stop { background: #d92d20; }
+.nav-bottom button.secondary { background: transparent; color: #fff; border-color: rgba(255,255,255,.6); }
+.nav.arrived { background: #0b4ea2; }
+.nav.arrived .nav-turn { background: #fff; color: #0b4ea2; }
+body.navigating #map { height: 52vh; min-height: 300px; }
+body.navigating main { padding-bottom: calc(var(--tabbar-h) + 190px + env(safe-area-inset-bottom, 0px)); }
+
+/* You-are-here marker (Leaflet) */
+.me-icon { background: none; border: 0; }
+.me-dot { position: relative; width: 22px; height: 22px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.2), 0 2px 6px rgba(0,0,0,.35); }
+.me-dot i { position: absolute; left: 50%; top: -13px; width: 0; height: 0; margin-left: -6px; border: 6px solid transparent; border-bottom: 9px solid #1a73e8; transform-origin: 6px 24px; }
+.me-dot.no-heading i { display: none; }
+.nav.arrived #nav-stop { background: #fff; color: var(--brand); }

@@ -58,6 +58,14 @@ The app has three tabs at the bottom (each has its own address: `#campus`, `#cou
   (`src/route.js`). Footpaths are preferred over busy roads. Works offline, needs no API key, and
   your position stays on your phone. From farther away, the Kakao Map / Google Maps links give
   bus and subway directions.
+- **Start walking** (after "Show route"): live navigation like a maps app. Your position moves on
+  the map (with the direction you are heading), the panel shows the next turn ("50 m · then turn
+  left onto Inha-ro"), distance and time left and the arrival time; the map follows you
+  (drag it to look around, **Re-center** to follow again). Off the route for two GPS fixes, it
+  finds a new route from where you are. **Voice guidance** (🔊, on by default) speaks the
+  directions: "Head east on Inha-ro for 200 meters, then turn left", "In 30 meters, turn left",
+  "You have arrived at …". The screen stays on while walking. **Preview the walk** plays the
+  route at about 8× speed, for demos indoors.
 - **Saved and recent places** for one-tap access.
 - **My classes**: type a few letters of a course name or number and pick it from the suggestions;
   the day, times and room are filled in for you, and every weekly meeting is added in one tap.
@@ -97,7 +105,7 @@ Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 62 unit tests: search, suggestions, courses, timetable lines, routes, reminders, directory, data
+npm test                     # 70 unit tests: search, suggestions, courses, timetable lines, routes, walking guidance, reminders, data
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium
 npm run e2e                  # acceptance criteria in a phone-sized browser, saves screenshots
@@ -128,6 +136,7 @@ without a position yet show "Map position not added yet" and no pin.
 | `src/route.js` | Walking routes: Dijkstra over the walkway graph |
 | `src/courses.js` | Course times and rooms, course/professor search |
 | `src/reminders.js` | Which class is due for a reminder; calendar (.ics) file |
+| `src/nav.js` | Live walking guidance: position on the route, next turn, voice sentences |
 | `data/buildings.js` | Building records: names (EN/KO), aliases, coordinates, floors and rooms |
 | `data/courses.js`, `data/paths.js` | Courses (2026 Fall) and OpenStreetMap walkways |
 | `test/*.test.js` | Unit tests (Node built-in test runner) |
