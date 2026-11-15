@@ -7,7 +7,7 @@
  * - Map tiles: cached as you view them (max 400), so places you have looked at
  *   still show offline.
  */
-var VERSION = "inhaassist-v3";
+var VERSION = "inhaassist-v4";
 var APP_FILES = [
   "./", "index.html", "styles.css", "src/app.js", "src/search.js", "src/route.js", "data/buildings.js", "data/paths.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"

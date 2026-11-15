@@ -210,6 +210,7 @@
     e.preventDefault();
     var q = $("search-input").value;
     clearChoices();
+    hideSuggest();
 
     // A line copied from a timetable ("60주년기념관 302", "2남301") opens the room directly.
     var line = S.parseScheduleLine(q, BUILDINGS);
@@ -227,7 +228,119 @@
       showChoices(result.matches);
     } else {
       selectBuilding(result.matches[0]);
+      if (result.fuzzy) {
+        showMessage("Showing " + result.matches[0].nameEn + " (closest match to “" + q.trim() + "”).", false);
+      }
     }
+  });
+
+  // ---------- Suggestions while typing ----------
+  var sugItems = [], sugActive = -1;
+  var input = $("search-input"), sugList = $("suggest");
+
+  // Bold the start of each word of the name that a typed word begins ("lib" -> Jungseok Memorial **Lib**rary).
+  function highlight(name, q) {
+    var n = String(name);
+    var marks = [];
+    String(q).toLowerCase().split(/[\s\-_.,()'"\/·#&]+/).filter(Boolean).forEach(function (w) {
+      var re = /[^\s\-_.,()'"\/·#&]+/g, m;
+      while ((m = re.exec(n))) {
+        var taken = marks.some(function (k) { return k[0] === m.index; });
+        if (!taken && m[0].toLowerCase().indexOf(w) === 0) { marks.push([m.index, m.index + w.length]); break; }
+      }
+    });
+    marks.sort(function (a, b) { return a[0] - b[0]; });
+    var out = "", pos = 0;
+    marks.forEach(function (k) {
+      out += escapeHtml(n.slice(pos, k[0])) + "<mark>" + escapeHtml(n.slice(k[0], k[1])) + "</mark>";
+      pos = k[1];
+    });
+    return out + escapeHtml(n.slice(pos));
+  }
+
+  function renderSuggest() {
+    var q = input.value;
+    sugItems = []; sugActive = -1;
+    if (!q.trim()) { hideSuggest(); return; }
+
+    // A timetable line ("60주년기념관 302") gets its own first suggestion.
+    var line = S.parseScheduleLine(q, BUILDINGS);
+    if (line) sugItems.push({ building: line.building, room: line.room });
+    S.suggestBuildings(q, BUILDINGS, 6).forEach(function (x) {
+      if (!line || x.building !== line.building) sugItems.push(x);
+    });
+    if (!sugItems.length) { hideSuggest(); return; }
+
+    var fuzzy = sugItems.every(function (x) { return x.fuzzy; });
+    var html = fuzzy ? '<li class="hint" role="presentation">Did you mean…</li>' : "";
+    sugItems.forEach(function (x, i) {
+      var b = x.building;
+      var en = x.room ? "Room " + escapeHtml(x.room) + " · " + escapeHtml(b.nameEn) : highlight(b.nameEn, q);
+      var sub = escapeHtml(b.nameKo);
+      if (x.room) {
+        var f = S.findRoom(b, x.room), fl = S.floorFromRoom(x.room);
+        sub = f ? "Floor " + f.floor + " · " + escapeHtml(f.room.nameEn) : fl !== null ? "Usually floor " + fl : sub;
+      } else if (x.matchedName && x.matchedName !== b.nameEn && x.matchedName !== b.shortEn &&
+                 x.matchedName !== b.nameKo && x.matchedName !== b.id) {
+        sub += " · “" + escapeHtml(x.matchedName) + "”";
+      }
+      html += '<li id="sug-' + i + '" class="opt' + (x.room ? " room" : "") + '" role="option" aria-selected="false" data-i="' + i + '">' +
+        '<span class="no">' + (x.room ? "🚪" : escapeHtml(b.mapNo || "·")) + "</span>" +
+        '<span class="txt"><span class="en">' + en + '</span><span class="sub">' + sub + "</span></span></li>";
+    });
+    sugList.innerHTML = html;
+    sugList.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  }
+
+  function hideSuggest() {
+    sugList.hidden = true; sugList.innerHTML = ""; sugItems = []; sugActive = -1;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+
+  function setActive(i) {
+    var opts = sugList.querySelectorAll(".opt");
+    if (!opts.length) return;
+    sugActive = (i + opts.length) % opts.length;
+    for (var k = 0; k < opts.length; k++) {
+      opts[k].classList.toggle("active", k === sugActive);
+      opts[k].setAttribute("aria-selected", k === sugActive ? "true" : "false");
+    }
+    input.setAttribute("aria-activedescendant", "sug-" + sugActive);
+    if (opts[sugActive].scrollIntoView) opts[sugActive].scrollIntoView({ block: "nearest" });
+  }
+
+  function chooseSuggestion(i) {
+    var x = sugItems[i];
+    if (!x) return;
+    hideSuggest(); clearChoices();
+    if (x.room) { input.value = x.building.nameKo.replace(/\s*\(.*\)$/, "") + " " + x.room; openRoom(x.building, x.room); }
+    else { input.value = x.building.nameEn; selectBuilding(x.building); }
+    input.blur();
+  }
+
+  input.addEventListener("input", function () { clearTimeout(blurTimer); renderSuggest(); });
+  input.addEventListener("focus", function () { if (input.value.trim()) renderSuggest(); });
+  input.addEventListener("keydown", function (e) {
+    if (sugList.hidden) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive(sugActive + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive(sugActive - 1); }
+    else if (e.key === "Enter" && sugActive >= 0) { e.preventDefault(); chooseSuggestion(sugActive); }
+    else if (e.key === "Escape") { hideSuggest(); }
+  });
+  // mousedown (not click) so the choice happens before the input loses focus
+  sugList.addEventListener("mousedown", function (e) {
+    var li = e.target.closest ? e.target.closest(".opt") : null;
+    if (!li) return;
+    e.preventDefault();
+    chooseSuggestion(parseInt(li.getAttribute("data-i"), 10));
+  });
+  // Close shortly after leaving the box, unless the user is back in it by then.
+  var blurTimer = null;
+  input.addEventListener("blur", function () {
+    clearTimeout(blurTimer);
+    blurTimer = setTimeout(function () { if (document.activeElement !== input) hideSuggest(); }, 150);
   });
 
   function selectBuilding(b) {

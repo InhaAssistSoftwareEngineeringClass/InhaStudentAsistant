@@ -28,6 +28,9 @@ and pins still work.
 ## Features
 
 - **Search** a building in English or Korean, by official name, map number, alias or wing code (2남, 5서).
+  **Suggestions appear while you type** (`lib` → Library, `dorm` → both dormitories). Words can be
+  shortened and in any order (`anniv hall`, `build 5`), and small spelling mistakes are forgiven
+  (`libary`, `anniversery` → "Did you mean…"). Numbers must match exactly.
 - **Paste a timetable line** such as `60주년기념관 302`, `2남301` or `Hi-Tech 232`: the app opens the
   building and jumps to the room. If the room is not in our list yet, it tells you the likely floor
   (Korean room numbers start with the floor: 302 → Floor 3).
@@ -66,7 +69,7 @@ Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 35 unit tests: search, timetable lines, routes, directory, classes, data
+npm test                     # 41 unit tests: search, suggestions, timetable lines, routes, directory, classes, data
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium
 npm run e2e                  # acceptance criteria in a phone-sized browser, saves screenshots

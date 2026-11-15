@@ -21,37 +21,122 @@
     return [b.id, b.nameEn, b.nameKo].concat(b.aliases || []);
   }
 
-  // Score how well a query matches one building: 3 exact, 2 prefix, 1 contains.
-  function score(building, q) {
-    var best = 0;
-    namesOf(building).forEach(function (name) {
-      var n = normalize(name);
-      if (!n) return;
-      if (n === q) best = Math.max(best, 3);
-      else if (n.indexOf(q) === 0) best = Math.max(best, 2);
-      else if (q.length >= 2 && n.indexOf(q) !== -1) best = Math.max(best, 1);
-    });
-    return best;
+  // ---------- Matching ----------
+  // Scores for one name (higher is better):
+  //   100 exact name            "library"
+  //    90 name starts with it   "lib", "60주년"
+  //    80 every typed word starts a word of the name, any order
+  //                             "anniv hall", "build 5", "hi te", "second dorm"
+  //    60 name contains it      "tech" in "Hi-Tech Center"
+  //  30-49 small spelling mistakes in words of 4+ letters
+  //                             "libary", "anniversery", "studnt center"
+  var EXACT = 100, PREFIX = 90, WORDS = 80, CONTAINS = 60, FUZZY = 50;
+
+  function wordsOf(text) {
+    return String(text == null ? "" : text).normalize("NFC").toLowerCase()
+      .split(/[\s\-_.,()'"\/·#&]+/).filter(Boolean);
   }
 
-  function searchBuildings(query, buildings) {
-    var q = normalize(query);
-    if (!q) return { status: "empty", matches: [] };
-
-    var scored = buildings
-      .map(function (b) { return { b: b, s: score(b, q) }; })
-      .filter(function (x) { return x.s > 0; })
-      .sort(function (a, z) { return z.s - a.s; });
-
-    if (scored.length === 0) return { status: "not-found", matches: [] };
-
-    // One clear winner (only match, or the only exact match) -> pin it.
-    var top = scored[0].s;
-    var tied = scored.filter(function (x) { return x.s === top; });
-    if (scored.length === 1 || (top === 3 && tied.length === 1)) {
-      return { status: "found", matches: [scored[0].b] };
+  // Edit distance with swaps (optimal string alignment), stopping early above `max`.
+  function editDistance(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    var prev2 = null, prev = [], cur, i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      cur = [i];
+      var rowMin = i;
+      for (j = 1; j <= b.length; j++) {
+        var cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        var v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+        if (prev2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+        cur[j] = v;
+        if (v < rowMin) rowMin = v;
+      }
+      if (rowMin > max) return max + 1;
+      prev2 = prev; prev = cur;
     }
-    return { status: "multiple", matches: scored.map(function (x) { return x.b; }) };
+    return prev[b.length];
+  }
+
+  // How many typos we forgive: none under 4 letters, 1 up to 6, 2 from 7.
+  // Numbers must always be typed exactly ("Building 5" is not "Building 1").
+  function allowedTypos(word) {
+    if (/\d/.test(word)) return 0;
+    return word.length < 4 ? 0 : word.length <= 6 ? 1 : 2;
+  }
+
+  // Each typed word must match a different word of the name: as a prefix, or
+  // (for longer words) within a few typos of the word or of its start.
+  // Returns { typos, inOrder } or null.
+  function matchWords(qWords, nWords) {
+    var used = [], typos = 0, lastIdx = -1, inOrder = true;
+    for (var i = 0; i < qWords.length; i++) {
+      var qw = qWords[i], best = -1, bestD = 99;
+      for (var j = 0; j < nWords.length; j++) {
+        if (used[j]) continue;
+        var nw = nWords[j], d;
+        if (nw.indexOf(qw) === 0) d = 0;
+        else {
+          var max = allowedTypos(qw);
+          if (!max) continue;
+          d = Math.min(editDistance(qw, nw, max), editDistance(qw, nw.slice(0, qw.length), max));
+          if (d > max) continue;
+        }
+        if (d < bestD) { bestD = d; best = j; }
+      }
+      if (best < 0) return null;
+      used[best] = true; typos += bestD;
+      if (best < lastIdx) inOrder = false;
+      lastIdx = best;
+    }
+    return { typos: typos, inOrder: inOrder };
+  }
+
+  function scoreName(query, name) {
+    var q = normalize(query), n = normalize(name);
+    if (!q || !n) return 0;
+    if (n === q) return EXACT;
+    if (n.indexOf(q) === 0) return PREFIX;
+    var m = matchWords(wordsOf(query), wordsOf(name));
+    if (m && m.typos === 0) return WORDS + (m.inOrder ? 2 : 0);
+    if (q.length >= 2 && n.indexOf(q) !== -1) return CONTAINS;
+    if (m) return Math.max(30, FUZZY - 1 - m.typos * 5 + (m.inOrder ? 1 : 0));
+    // Whole query as one word against the name written without spaces ("hitec" vs "hitech")
+    var max = allowedTypos(q);
+    if (max && editDistance(q, n.slice(0, q.length), max) <= max) return FUZZY - 5;
+    return 0;
+  }
+
+  // Best-matching buildings for what has been typed so far, best first.
+  // [{ building, score, matchedName, fuzzy }]
+  function suggestBuildings(query, buildings, max) {
+    if (!normalize(query)) return [];
+    var out = [];
+    buildings.forEach(function (b) {
+      var best = 0, matched = null;
+      [b.nameEn, b.shortEn, b.nameKo].concat(b.aliases || [], [b.id]).forEach(function (name) {
+        if (!name) return;
+        var s = scoreName(query, name);
+        if (s > best) { best = s; matched = name; }
+      });
+      if (best > 0) out.push({ building: b, score: best, matchedName: matched, fuzzy: best < CONTAINS });
+    });
+    out.sort(function (a, z) { return z.score - a.score || (a.building.mapNo || 99) - (z.building.mapNo || 99); });
+    // When there are real matches, hide the guesses based on spelling mistakes.
+    if (out.length && !out[0].fuzzy) out = out.filter(function (x) { return !x.fuzzy; });
+    return out.slice(0, max || 8);
+  }
+
+  // Search on submit: one clear winner opens directly; otherwise a list to choose from.
+  //   status: "found" | "multiple" | "not-found" | "empty"; fuzzy: true when it was a spelling guess
+  function searchBuildings(query, buildings) {
+    if (!normalize(query)) return { status: "empty", matches: [] };
+    var s = suggestBuildings(query, buildings, 50);
+    if (!s.length) return { status: "not-found", matches: [] };
+    var top = s[0], second = s[1];
+    var clear = !second || top.score - second.score >= 10 || (top.score === EXACT && second.score < EXACT);
+    if (clear) return { status: "found", matches: [top.building], fuzzy: top.fuzzy };
+    return { status: "multiple", matches: s.map(function (x) { return x.building; }), fuzzy: top.fuzzy };
   }
 
   function hasDirectory(building) {
@@ -218,6 +303,8 @@
   var api = {
     normalize: normalize,
     searchBuildings: searchBuildings,
+    suggestBuildings: suggestBuildings,
+    editDistance: editDistance,
     filterDirectory: filterDirectory,
     hasDirectory: hasDirectory,
     parseScheduleLine: parseScheduleLine,
