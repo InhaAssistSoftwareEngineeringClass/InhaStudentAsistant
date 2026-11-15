@@ -27,6 +27,14 @@ and pins still work.
 
 ## Features
 
+The app has three tabs at the bottom (each has its own address: `#campus`, `#courses`, `#schedule`):
+
+| Tab | What is on it |
+|---|---|
+| **Campus** | Search buildings and rooms, map, building card, floor directory, walking routes, saved places |
+| **Courses** | ISE and IBT courses and professors: search, course card, full list by major and year |
+| **Schedule** | Next class, class reminders, your week (grouped by day), add a class |
+
 - **Search** a building in English or Korean, by official name, map number, alias or wing code (2남, 5서).
   **Suggestions appear while you type** (`lib` → Library, `dorm` → both dormitories). Words can be
   shortened and in any order (`anniv hall`, `build 5`), and small spelling mistakes are forgiven
@@ -53,8 +61,13 @@ and pins still work.
 - **Saved and recent places** for one-tap access.
 - **My classes**: type a few letters of a course name or number and pick it from the suggestions;
   the day, times and room are filled in for you, and every weekly meeting is added in one tap.
-  Any other class can still be added by hand. Your next class shows at the top. Stored only on
-  your phone; no portal login.
+  Any other class can still be added by hand. Your week is shown day by day with today marked,
+  and your next class at the top. Stored only on your phone; no portal login.
+- **Class reminders** (off until you turn them on): a notification before each class, 20 minutes
+  by default; choose 5–60 minutes or type any time from 1 to 180 minutes. They work while
+  InhaAssist is open or in the background (on iPhone: after "Add to Home Screen"); a reminder
+  also shows inside the app. **Add classes to my phone calendar** saves every class as a weekly
+  event with the same alarm, so the phone reminds you even when the app is closed.
 - **Install as an app / works offline** when opened from the online (https) version.
 
 ## Walkway data (OpenStreetMap)
@@ -84,7 +97,7 @@ Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 55 unit tests: search, suggestions, courses, timetable lines, routes, directory, classes, data
+npm test                     # 62 unit tests: search, suggestions, courses, timetable lines, routes, reminders, directory, data
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium
 npm run e2e                  # acceptance criteria in a phone-sized browser, saves screenshots
@@ -110,10 +123,14 @@ without a position yet show "Map position not added yet" and no pin.
 | File | Role |
 |---|---|
 | `index.html`, `styles.css` | Mobile page layout |
-| `src/app.js` | UI: search form, map pin, directory view (browser only) |
-| `src/search.js` | Core logic with no DOM: `searchBuildings`, `filterDirectory`, `hasDirectory` |
+| `src/app.js` | UI: tabs, search, map, directory, routes, courses, schedule, reminders (browser only) |
+| `src/search.js` | Core logic with no DOM: `searchBuildings`, `filterDirectory`, `hasDirectory`, classes |
+| `src/route.js` | Walking routes: Dijkstra over the walkway graph |
+| `src/courses.js` | Course times and rooms, course/professor search |
+| `src/reminders.js` | Which class is due for a reminder; calendar (.ics) file |
 | `data/buildings.js` | Building records: names (EN/KO), aliases, coordinates, floors and rooms |
-| `test/search.test.js` | Unit tests (Node built-in test runner) |
+| `data/courses.js`, `data/paths.js` | Courses (2026 Fall) and OpenStreetMap walkways |
+| `test/*.test.js` | Unit tests (Node built-in test runner) |
 | `test/e2e.mjs` | Browser acceptance checks (Playwright) |
 
 ## Requirements covered

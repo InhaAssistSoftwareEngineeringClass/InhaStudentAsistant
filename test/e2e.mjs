@@ -26,7 +26,9 @@ async function check(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "-", e.message); }
 }
 const expectEq = (a, b, what) => { if (a !== b) throw new Error(`${what}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
+async function tab(name) { await page.click(`[data-testid=tabbtn-${name}]`); }
 async function search(q) {
+  if (!(await page.isVisible("[data-testid=tab-campus]"))) await tab("campus");
   await page.fill("[data-testid=search-input]", q);
   await page.click("[data-testid=search-submit]");
 }
@@ -140,14 +142,18 @@ await check("Course number 'ISE4133' opens the course: time, room in M Building 
   expectEq(await page.textContent("[data-testid=course-title]"), "Software Engineering", "title");
   const slots = await page.textContent("[data-testid=course-slots]");
   if (!/Tue 09:00–12:00/.test(slots) || !/Room 224 \(M-224\)/.test(slots)) throw new Error("slots: " + slots);
-  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "CCE", "map pin");
+  expectEq(await page.isVisible("[data-testid=tab-courses]"), true, "opens on the Courses tab");
+  expectEq(await page.evaluate(() => location.hash), "#courses", "address shows the tab");
   await page.screenshot({ path: path.join(out, "f6-course-card.png"), fullPage: true });
 });
 
 await check("Course card: 'Show room' opens the building at that room; 'Add to My classes' adds it", async () => {
   await page.click("[data-testid=course-slots] .go >> nth=0");
   expectEq(await page.textContent("[data-testid=building-name]"), "Center for Continuing Education", "building");
-  expectEq(await page.isVisible("[data-testid=course-card]"), true, "course card stays");
+  expectEq(await page.isVisible("[data-testid=tab-campus]"), true, "switches to the Campus tab");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "CCE", "map pin");
+  await tab("courses");
+  expectEq(await page.isVisible("[data-testid=course-card]"), true, "course card kept on its tab");
   await page.click("[data-testid=course-add]");
   expectEq((await page.textContent("[data-testid=course-add]")).trim(), "✓ In My classes", "button state");
   const list = await page.textContent("[data-testid=class-list]");
@@ -185,7 +191,9 @@ await check("Suggestions show courses and professors while typing ('softw', 'IGS
 });
 
 await check("Courses panel: IBT Year 1 list, tap a course to open it", async () => {
-  await page.click("#courses-panel summary");
+  await tab("courses");
+  await page.fill("[data-testid=course-search]", "");
+  await page.dispatchEvent("[data-testid=course-search]", "input");
   await page.selectOption("[data-testid=cf-major]", "IBT");
   await page.click("#cf-years button[data-year='1']");
   const titles = await page.$$eval("[data-testid=course-list] .course-row .t", (els) => els.map((e) => e.textContent));
@@ -258,21 +266,24 @@ await check("Save a place: star stays after reloading the page", async () => {
 
 let classesBefore = 0;
 await check("My classes: add a class, see it listed and as the next class", async () => {
-  await page.click("#classes-panel summary");
-  classesBefore = await page.locator("[data-testid=class-list] li").count();
+  await tab("schedule");
+  if (!(await page.isVisible("#class-form"))) await page.click("#classes-panel summary");
+  classesBefore = await page.locator("[data-testid=class-list] li.cls").count();
   await page.fill("#c-name", "Software Engineering");
   await page.selectOption("#c-day", "1");
   await page.fill("#c-start", "10:30");
   await page.fill("#c-end", "11:45");
   await page.fill("#c-place", "60주년기념관 302");
   await page.click("#class-form button[type=submit]");
-  expectEq(await page.locator("[data-testid=class-list] li").count(), classesBefore + 1, "classes listed");
+  expectEq(await page.locator("[data-testid=class-list] li.cls").count(), classesBefore + 1, "classes listed");
   expectEq(await page.isVisible("[data-testid=next-class]"), true, "next class banner");
   const banner = await page.textContent("[data-testid=next-class]");
   if (!/Software Engineering/.test(banner)) throw new Error("banner: " + banner);
   await page.screenshot({ path: path.join(out, "f3-my-classes.png"), fullPage: true });
-  await page.click("[data-testid=next-class]");
+  await page.click("[data-testid=next-class-go]");
+  expectEq(await page.isVisible("[data-testid=tab-campus]"), true, "opens the Campus tab");
   expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B60", "banner opens class room");
+  await tab("schedule");
 });
 
 await check("My classes: an unknown room is refused with a clear message", async () => {
@@ -280,11 +291,11 @@ await check("My classes: an unknown room is refused with a clear message", async
   await page.fill("#c-place", "XYZ 999");
   await page.click("#class-form button[type=submit]");
   expectEq(await page.isVisible("#class-error"), true, "error shown");
-  expectEq(await page.locator("[data-testid=class-list] li").count(), classesBefore + 1, "nothing added");
+  expectEq(await page.locator("[data-testid=class-list] li.cls").count(), classesBefore + 1, "nothing added");
 });
 
 await check("My classes: typing 'operat' suggests the course; choosing it fills times and room, adds both meetings", async () => {
-  const before = await page.locator("[data-testid=class-list] li").count();
+  const before = await page.locator("[data-testid=class-list] li.cls").count();
   await page.fill("#c-name", "");
   await page.click("#c-name");
   await page.keyboard.type("operat");
@@ -302,7 +313,7 @@ await check("My classes: typing 'operat' suggests the course; choosing it fills 
   expectEq((await page.textContent("[data-testid=class-submit]")).trim(), "Add all 2 class times", "button label");
   await page.screenshot({ path: path.join(out, "f9-class-autofill.png"), fullPage: false });
   await page.click("[data-testid=class-submit]");
-  expectEq(await page.locator("[data-testid=class-list] li").count(), before + 2, "both meetings added");
+  expectEq(await page.locator("[data-testid=class-list] li.cls").count(), before + 2, "both meetings added");
   expectEq(await page.isVisible("[data-testid=class-ok]"), true, "confirmation shown");
   expectEq(await page.inputValue("#c-name"), "", "form cleared");
   // Keyboard: arrow down + Enter picks; changing the room by hand makes it a single class again
@@ -319,9 +330,95 @@ await check("My classes: typing 'operat' suggests the course; choosing it fills 
   await page.fill("#c-place", "");
 });
 
-await check("Mobile: no horizontal scroll at 390px width", async () => {
-  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
-  if (sw > cw) throw new Error(`scrollWidth ${sw} > clientWidth ${cw}`);
+// ---------- Tabs, course search, reminders ----------
+await check("Tabs: Campus / Courses / Schedule switch pages, and the address opens a tab", async () => {
+  await tab("courses");
+  expectEq(await page.isVisible("[data-testid=tab-courses]"), true, "courses page");
+  expectEq(await page.isHidden("[data-testid=tab-campus]"), true, "campus page hidden");
+  expectEq(await page.getAttribute("[data-testid=tabbtn-courses]", "aria-current"), "page", "tab marked");
+  await page.goto(url + "#schedule");
+  expectEq(await page.isVisible("[data-testid=tab-schedule]"), true, "#schedule opens Schedule");
+  expectEq(await page.textContent("#page-tag"), "Your classes and reminders", "header tag");
+});
+
+await check("Courses tab: search finds professors and courses as you type", async () => {
+  await tab("courses");
+  await page.fill("[data-testid=course-search]", "kabir");
+  await page.dispatchEvent("[data-testid=course-search]", "input");
+  expectEq(await page.isVisible("[data-testid=course-results]"), true, "results shown");
+  expectEq(await page.isHidden("[data-testid=courses-panel]"), true, "full list hidden while searching");
+  const rows = await page.$$eval("#course-result-list .course-row .t", (els) => els.map((e) => e.textContent));
+  if (rows[0] !== "KABIR HUMAYUN" || rows.length < 4) throw new Error("rows: " + rows);
+  await page.click("#course-result-list .course-row >> nth=1");
+  expectEq(await page.isVisible("[data-testid=course-card]"), true, "course opens");
+  await page.fill("[data-testid=course-search]", "");
+  await page.dispatchEvent("[data-testid=course-search]", "input");
+  expectEq(await page.isVisible("[data-testid=courses-panel]"), true, "full list back");
+});
+
+await check("Reminders: off by default; turning on shows the status; time is 20 min and can be changed", async () => {
+  await tab("schedule");
+  expectEq(await page.isChecked("[data-testid=rem-on]"), false, "off by default");
+  expectEq(await page.inputValue("[data-testid=rem-lead]"), "20", "default 20 min");
+  await page.click(".switch .track");
+  expectEq(await page.isChecked("[data-testid=rem-on]"), true, "switched on");
+  const st = await page.textContent("[data-testid=rem-status]");
+  if (!/^On/.test(st)) throw new Error("status: " + st);
+  await page.selectOption("[data-testid=rem-lead]", "custom");
+  expectEq(await page.isVisible("[data-testid=rem-custom]"), true, "custom box");
+  await page.fill("[data-testid=rem-custom]", "25");
+  await page.click("[data-testid=rem-custom-save]");
+  expectEq(await page.inputValue("[data-testid=rem-lead]"), "custom", "custom chosen");
+  await page.reload();
+  expectEq(await page.isChecked("[data-testid=rem-on]"), true, "stays on after reload");
+  expectEq(await page.inputValue("[data-testid=rem-custom]"), "25", "custom time kept");
+  await page.selectOption("[data-testid=rem-lead]", "20");
+  expectEq(await page.isHidden("[data-testid=rem-custom]"), true, "custom box closes");
+});
+
+await check("Reminders: a class starting in 10 minutes shows a reminder", async () => {
+  const [day, hhmm, end] = await page.evaluate(() => {
+    const d = new Date(Date.now() + 10 * 60000 + 30000), e = new Date(d.getTime() + 75 * 60000);
+    const f = (x) => String(x.getHours()).padStart(2, "0") + ":" + String(x.getMinutes()).padStart(2, "0");
+    return [String(d.getDay()), f(d), f(e)];
+  });
+  if (end <= hhmm) return; // too close to midnight for this check
+  if (!(await page.isVisible("#class-form"))) await page.click("#classes-panel summary");
+  await page.fill("#c-name", "Reminder Test");
+  await page.selectOption("#c-day", day);
+  await page.fill("#c-start", hhmm);
+  await page.fill("#c-end", end);
+  await page.fill("#c-place", "Library");
+  await page.click("[data-testid=class-submit]");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForSelector("[data-testid=toast]:not([hidden])", { timeout: 3000 });
+  const t = await page.textContent("[data-testid=toast]");
+  if (!/Reminder Test in 1[01] min/.test(t)) throw new Error("toast: " + t);
+  await page.screenshot({ path: path.join(out, "f11-reminder.png") });
+  await page.click("#toast-go");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "LIB", "reminder opens the room");
+  // shown once only
+  await tab("schedule");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  expectEq(await page.isHidden("[data-testid=toast]"), true, "not repeated");
+});
+
+await check("Reminders: test button and calendar file with alarms", async () => {
+  await page.click("[data-testid=rem-test]");
+  expectEq(await page.isVisible("[data-testid=toast]"), true, "test reminder shown");
+  await page.click("#toast-close");
+  await page.click("[data-testid=rem-ics]");
+  const ics = await page.evaluate(() => window.__inhaICS || "");
+  if (!/BEGIN:VEVENT/.test(ics) || !/TRIGGER:-PT20M/.test(ics) || !/RRULE:FREQ=WEEKLY/.test(ics)) throw new Error("ics: " + ics.slice(0, 200));
+  await page.screenshot({ path: path.join(out, "f10-schedule.png"), fullPage: true });
+});
+
+await check("Mobile: no horizontal scroll at 390px width (every tab)", async () => {
+  for (const t of ["campus", "courses", "schedule"]) {
+    await tab(t);
+    const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    if (sw > cw) throw new Error(`${t}: scrollWidth ${sw} > clientWidth ${cw}`);
+  }
 });
 
 await browser.close();

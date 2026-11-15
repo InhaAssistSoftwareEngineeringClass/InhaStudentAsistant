@@ -25,6 +25,11 @@ PASS Save a place: star stays after reloading the page
 PASS My classes: add a class, see it listed and as the next class
 PASS My classes: an unknown room is refused with a clear message
 PASS My classes: typing 'operat' suggests the course; choosing it fills times and room, adds both meetings
-PASS Mobile: no horizontal scroll at 390px width
+PASS Tabs: Campus / Courses / Schedule switch pages, and the address opens a tab
+PASS Courses tab: search finds professors and courses as you type
+PASS Reminders: off by default; turning on shows the status; time is 20 min and can be changed
+PASS Reminders: a class starting in 10 minutes shows a reminder
+PASS Reminders: test button and calendar file with alarms
+PASS Mobile: no horizontal scroll at 390px width (every tab)
 
 All checks passed
