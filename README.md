@@ -182,9 +182,13 @@ the simple `{ nodes, edges }` format, which `src/route.js` also reads).
 
 ## Put it online (GitHub Pages)
 
-Repository owner: **Settings → Pages → Build and deployment → Source: Deploy from a branch →
+**Live:** https://inhaassistsoftwareengineeringclass.github.io/InhaStudentAsistant/ (the repository
+is in the organization *InhaAssistSoftwareEngineeringClass*; Pages publishes `main`, so merge
+`final-features` into `main` to update it).
+
+Set up once (repository admin): **Settings → Pages → Build and deployment → Source: Deploy from a branch →
 Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
-`https://jiki007.github.io/InhaStudentAsistant/`. Open that link on a phone and use
+`https://inhaassistsoftwareengineeringclass.github.io/InhaStudentAsistant/`. Open that link on a phone and use
 **Share → Add to Home Screen** (iPhone) or **Install app** (Android Chrome).
 
 ## Test
