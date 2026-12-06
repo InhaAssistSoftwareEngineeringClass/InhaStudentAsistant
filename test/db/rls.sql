@@ -107,6 +107,33 @@ select t_rows($$delete from posts where id = '11111111-0000-0000-0000-0000000000
 select t_eq($$select (data->'classes')::text from user_data$$, '[1]');
 reset role;
 
+-- ===== daily limits: 10 posts, 50 replies, 30 photos per account =====
+select t_as('aaaaaaaa-0000-0000-0000-000000000001', 'a@inha.edu'); set role authenticated;
+do $$ begin
+  for i in 1..10 loop
+    insert into posts (category, title, body) values ('other', 'Limit test ' || i, 'Checking the daily post limit');
+  end loop;
+end $$;
+select t_fail($$insert into posts (category, title, body) values ('other', 'One too many', 'This is the eleventh post today')$$);
+do $$ begin
+  for i in 1..50 loop
+    insert into replies (post_id, body) values ((select id from posts where title = 'Limit test 1'), 'Reply number ' || i);
+  end loop;
+end $$;
+select t_fail($$insert into replies (post_id, body) values ((select id from posts where title = 'Limit test 1'), 'Reply 51')$$);
+do $$ begin
+  for i in 1..30 loop
+    insert into storage.objects (bucket_id, name) values ('post-photos', 'aaaaaaaa-0000-0000-0000-000000000001/limit' || i || '.jpg');
+  end loop;
+end $$;
+select t_fail($$insert into storage.objects (bucket_id, name) values ('post-photos', 'aaaaaaaa-0000-0000-0000-000000000001/limit31.jpg')$$);
+reset role;
+-- yesterday's posts do not count
+update posts set created_at = now() - interval '2 days' where title like 'Limit test%';
+select t_as('aaaaaaaa-0000-0000-0000-000000000001', 'a@inha.edu'); set role authenticated;
+insert into posts (category, title, body) values ('other', 'A new day', 'Yesterday''s posts no longer count');
+reset role;
+
 -- ===== B deletes their account: everything of B goes, A's data stays =====
 select t_as('bbbbbbbb-0000-0000-0000-000000000002', 'b@inha.edu'); set role authenticated;
 select public.delete_my_account();

@@ -2,7 +2,7 @@
 (function () {
   // Build number of index.html / styles.css / scripts. If a browser cache hands us an older
   // styles.css than this script, load the matching one (otherwise new screens show unstyled).
-  var BUILD = "17";
+  var BUILD = "18";
   (function cssGuard() {
     try {
       var have = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
@@ -1852,6 +1852,7 @@
     qrState = "loading";
     var sc = document.createElement("script");
     sc.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
+    sc.integrity = "sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU"; sc.crossOrigin = "anonymous";
     sc.onload = function () { qrState = window.QRCode ? "ok" : "failed"; qrWaiters.splice(0).forEach(function (f) { f(!!window.QRCode); }); };
     sc.onerror = function () { qrState = "failed"; qrWaiters.splice(0).forEach(function (f) { f(false); }); };
     document.head.appendChild(sc);
