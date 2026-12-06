@@ -8,8 +8,10 @@ ISE and IBT courses and professors, keep your timetable with reminders, and read
 announcements on the student board.
 
 > **Data status.** All 24 building positions were checked on campus by the team (Oct 2026).
-> Most room lists are still *sample data* (marked in the app); real floor plans are being
-> collected. The student board runs in demo mode until the team connects it
+> Real room lists, read from the escape-plan signs the team photographed (Dec 2026), cover
+> the Student Center (floors 2–6), the M Building (floors 2–3) and 6.9호관 (Buildings 6 and 9,
+> floors 2–7); see [docs/floorplans](docs/floorplans/README.md). Other buildings still use
+> *sample data* (marked in the app). The student board runs in demo mode until the team connects it
 > ([docs/BOARD_SETUP.md](docs/BOARD_SETUP.md)).
 
 ## Run

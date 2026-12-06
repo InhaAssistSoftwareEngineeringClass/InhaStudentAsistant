@@ -307,3 +307,17 @@ test("Schedule line: course numbers and partial-word matches are not rooms ('ISE
   assert.equal(S.parseScheduleLine("M-224", BUILDINGS).building.id, "CCE");
   assert.equal(S.parseScheduleLine("library 101", BUILDINGS).building.id, "LIB");
 });
+
+test("Floor plans from the team's photos: course room codes open real rooms", () => {
+  const S2 = require("../src/search.js");
+  const all = require("../data/buildings.js");
+  const list = all.buildings || all;
+  const cases = [["6-326", "B6", 3], ["9-203", "B9", 2], ["M-224", "CCE", 2], ["M-322", "CCE", 3], ["7호관 432A", "B7", 4]];
+  for (const [q, id, floor] of cases) {
+    const r = S2.parseScheduleLine(q, list);
+    assert.equal(r.building.id, id, q);
+    const f = S2.findRoom(r.building, r.room);
+    assert.ok(f, q + " is in the directory");
+    assert.equal(f.floor, floor, q + " floor");
+  }
+});
