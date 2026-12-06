@@ -1327,7 +1327,8 @@
   var TAB_TAGS = {
     campus: "Buildings, rooms and walking routes",
     courses: "ISE and IBT courses and professors · 2026 Fall",
-    schedule: "Your classes and reminders"
+    schedule: "Your classes and reminders",
+    board: "Announcements from students"
   };
   var currentTab = null;
   function tabFromHash() {
@@ -1349,6 +1350,7 @@
     hideSuggest(); hideClassSuggest();
     if (name === "campus" && map.refresh) setTimeout(map.refresh, 0);
     if (name === "schedule") renderNextClass();
+    if (name === "board") loadBoard();
     if (tabFromHash() !== name && !(initial && name === "campus" && !location.hash)) {
       try { history.replaceState(null, "", "#" + name); } catch (e) { location.hash = name; }
     }
@@ -1541,6 +1543,146 @@
     setInterval(checkReminders, 30000);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) { renderNextClass(); checkReminders(); } });
     checkReminders();
+  }
+
+  // ---------- Board tab: announcements from students ----------
+  // Posts live in the team's Google Sheet, reached through an Apps Script web app
+  // (data/board-config.js, docs/BOARD_SETUP.md). Without a URL the board runs in demo mode.
+  var BD = window.InhaBoard, CFG = window.INHA_BOARD || { url: "", samples: [] };
+  var bdPosts = load("board-cache", []) || [], bdLocal = load("board-local", []) || [];
+  var bdReported = load("board-reported", {}) || {};
+  var bdCat = "", bdLoadedAt = 0, bdLoading = false;
+  var bdLive = !!(CFG.url && /^https:\/\/script\.google(usercontent)?\.com\//.test(CFG.url));
+
+  function bdStatus(text, demo) { var el = $("bd-status"); el.textContent = text; el.className = "bd-status" + (demo ? " demo" : ""); }
+
+  function renderBoardCats() {
+    var box = $("bd-cats"); box.innerHTML = "";
+    [{ id: "", label: "All" }].concat(BD.CATEGORIES).forEach(function (c) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "chip" + (c.id === bdCat ? " on" : ""); b.textContent = c.label;
+      b.setAttribute("aria-pressed", c.id === bdCat ? "true" : "false");
+      b.addEventListener("click", function () { bdCat = c.id; renderBoardCats(); renderBoard(); });
+      box.appendChild(b);
+    });
+  }
+
+  function catLabel(id) { var c = BD.CATEGORIES.filter(function (x) { return x.id === id; })[0]; return c ? c.label : "Other"; }
+
+  function renderBoard() {
+    var all = (bdLive ? bdPosts : (CFG.samples || [])).concat(bdLocal.filter(function (p) { return !bdLive || p.pending; }));
+    var list = BD.filterPosts(all, { category: bdCat, q: $("bd-q").value });
+    var ul = $("bd-list"); ul.innerHTML = "";
+    var now = new Date();
+    list.forEach(function (p) {
+      var li = document.createElement("li"); li.className = "bd-post"; li.setAttribute("data-id", p.id);
+      var top = document.createElement("div"); top.className = "bd-top";
+      var cat = document.createElement("span"); cat.className = "cat " + p.category; cat.textContent = catLabel(p.category);
+      var when = document.createElement("span"); when.textContent = BD.timeAgo(p.time, now);
+      top.appendChild(cat); top.appendChild(when);
+      if (p.local) { var lo = document.createElement("span"); lo.className = "local"; lo.textContent = "Only on this phone (demo mode)"; top.appendChild(lo); }
+      var h = document.createElement("h3"); h.textContent = p.title;
+      var body = document.createElement("p"); body.className = "body"; body.textContent = p.body;
+      var meta = document.createElement("div"); meta.className = "meta";
+      var who = document.createElement("span");
+      who.appendChild(document.createTextNode(p.name ? "by " + p.name : "anonymous"));
+      if (p.contact) {
+        who.appendChild(document.createTextNode(" · "));
+        var link = BD.contactLink(p.contact);
+        if (link) { var a = document.createElement("a"); a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.textContent = "Contact"; who.appendChild(a); }
+        else who.appendChild(document.createTextNode("Contact: " + p.contact));
+      }
+      meta.appendChild(who);
+      if (!p.local) {
+        var rep = document.createElement("button"); rep.type = "button"; rep.className = "report";
+        rep.setAttribute("data-testid", "bd-report");
+        var done = !!bdReported[p.id];
+        rep.textContent = done ? "Reported" : "⚑ Report";
+        rep.disabled = done;
+        rep.setAttribute("aria-label", "Report this post: " + p.title);
+        rep.addEventListener("click", function () { reportPost(p, rep); });
+        meta.appendChild(rep);
+      }
+      li.appendChild(top); li.appendChild(h); li.appendChild(body); li.appendChild(meta);
+      ul.appendChild(li);
+    });
+    $("bd-empty").hidden = list.length > 0;
+    $("bd-empty").textContent = all.length ? "No posts match." : "No posts yet. Be the first: tap “New post”.";
+  }
+
+  function loadBoard(force) {
+    renderBoardCats();
+    if (!bdLive) {
+      bdStatus("Demo mode: these are sample posts, and new posts stay on this phone. The team connects the board with docs/BOARD_SETUP.md.", true);
+      renderBoard();
+      return;
+    }
+    renderBoard();
+    if (bdLoading || (!force && Date.now() - bdLoadedAt < 60000)) return;
+    bdLoading = true;
+    bdStatus("Loading posts…");
+    fetchJson(CFG.url + "?action=list").then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "bad answer");
+      bdPosts = r.posts || []; bdLoadedAt = Date.now(); save("board-cache", bdPosts);
+      bdLocal = bdLocal.filter(function (p) { return !p.pending || !bdPosts.some(function (x) { return x.id === p.id; }); });
+      bdStatus("Updated " + clockIn(0) + " · " + bdPosts.length + " post" + (bdPosts.length === 1 ? "" : "s"));
+      renderBoard();
+    }).catch(function () {
+      bdStatus(bdPosts.length ? "Offline: showing the posts from your last visit." : "Could not load the board. Check your internet connection.", true);
+      renderBoard();
+    }).then(function () { bdLoading = false; });
+  }
+
+  function fetchJson(url, body) {
+    var opts = body ? { method: "POST", body: JSON.stringify(body) } : {}; // text/plain: no preflight request
+    var t = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("timeout")); }, 12000); });
+    return Promise.race([fetch(url, opts).then(function (r) { return r.json(); }), t]);
+  }
+
+  $("bd-new").addEventListener("click", function () {
+    $("bd-form-card").hidden = false; $("bd-error").hidden = true;
+    scrollToEl($("bd-form-card"));
+    $("bd-title").focus();
+  });
+  $("bd-q").addEventListener("input", renderBoard);
+
+  $("bd-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var r = BD.cleanPost({ category: $("bd-cat").value, title: $("bd-title").value, body: $("bd-body").value,
+                           contact: $("bd-contact").value, name: $("bd-name").value });
+    var err = $("bd-error");
+    if (r.errors.length) { err.textContent = r.errors.join(" "); err.hidden = false; return; }
+    err.hidden = true;
+    function done(post) {
+      $("bd-form").reset(); $("bd-form-card").hidden = true;
+      bdCat = ""; $("bd-q").value = "";
+      renderBoardCats(); renderBoard();
+      bdStatus(bdLive ? "Posted. Everyone using InhaAssist can see it now." : "Saved on this phone (demo mode).", !bdLive);
+      var li = document.querySelector('.bd-post[data-id="' + post.id + '"]');
+      if (li) scrollToEl(li);
+    }
+    if (!bdLive) {
+      var p = r.post; p.id = "local-" + Date.now(); p.time = new Date().toISOString(); p.local = true;
+      bdLocal.push(p); save("board-local", bdLocal); done(p);
+      return;
+    }
+    var btn = $("bd-submit"); btn.disabled = true; btn.textContent = "Posting…";
+    var payload = { action: "create", website: $("bd-website").value };
+    Object.keys(r.post).forEach(function (k) { payload[k] = r.post[k]; });
+    fetchJson(CFG.url, payload).then(function (res) {
+      if (!res || !res.ok) throw new Error((res && res.error) || "Could not post.");
+      bdPosts.unshift(res.post); save("board-cache", bdPosts); done(res.post);
+    }).catch(function (x) {
+      err.textContent = x && x.message && x.message !== "timeout" && !/fetch|network/i.test(x.message) ? x.message : "Could not post. Check your internet connection and try again.";
+      err.hidden = false;
+    }).then(function () { btn.disabled = false; btn.textContent = "Post"; });
+  });
+
+  function reportPost(p, btn) {
+    btn.disabled = true; btn.textContent = "Reported";
+    bdReported[p.id] = true; save("board-reported", bdReported);
+    if (bdLive) fetchJson(CFG.url, { action: "report", id: p.id }).catch(function () {});
+    bdStatus("Thanks. The team will check this post; posts with several reports are hidden.");
   }
 
   // ---------- helpers ----------
