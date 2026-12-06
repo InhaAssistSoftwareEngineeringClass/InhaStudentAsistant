@@ -7,8 +7,8 @@
  * time: exactly as written on the portal, e.g. "MON1,MON2,MON3,WED1,WED2,WED3(60주년-511)".
  *   Days + period numbers + (room). Some rows have two rooms separated by " /".
  *
- * ASSUMPTION (not yet confirmed by the team): period 1 starts at 09:00 and each period
- * is 30 minutes (so period 22 ends at 20:00). Change PERIODS below if this is wrong.
+ * Periods (confirmed by the team, Dec 2026): period 1 starts at 09:00 and each period
+ * is 30 minutes (so period 22 ends at 20:00).
  *
  * Room codes (assumed, see LOCATIONS): "60주년-511" 60th Anniversary Hall 511,
  * "M-224" M Building = Center for Continuing Education (#15) room 224 (confirmed by the team), "6-326" Building #6 326, "9-203" Building #9 203,
