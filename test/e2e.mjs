@@ -36,7 +36,9 @@ const page = await browser.newPage({
   geolocation: { latitude: 37.4479, longitude: 126.6536 }, permissions: ["geolocation"]
 });
 if (offline) await page.route((u) => external(u.href), (r) => r.abort());
-page.on("pageerror", (e) => console.log("PAGE ERROR:", e.message));
+const pageErrors = [];
+const watchErrors = (p) => p.on("pageerror", (e) => { pageErrors.push(e.message); console.log("PAGE ERROR:", e.message); });
+watchErrors(page);
 // Tests never write to the team's real board: the main page runs the board in demo mode
 // (the "Board (connected)" check uses a fake board on its own page).
 await page.addInitScript(() => {
@@ -48,9 +50,16 @@ await page.addInitScript(skipTour);
 // A fresh phone for checks that need their own saved data.
 async function freshPage(opts) {
   const p = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  watchErrors(p);
   if (!(opts && opts.tour)) await p.addInitScript(skipTour);
   await p.addInitScript(() => { let b; Object.defineProperty(window, "INHA_BOARD", { configurable: true, get: () => b, set: (v) => { v.url = ""; b = v; } }); });
   if (offline) await p.route((u) => external(u.href), (r) => r.abort());
+  if (opts && opts.leaflet) {
+    // The real map library from node_modules instead of the CDN (map tiles stay blocked offline).
+    const dist = path.join(root, "node_modules", "leaflet", "dist");
+    await p.route(/leaflet\.min\.js$/, (r) => r.fulfill({ path: path.join(dist, "leaflet.js"), contentType: "text/javascript" }));
+    await p.route(/leaflet\.min\.css$/, (r) => r.fulfill({ path: path.join(dist, "leaflet.css"), contentType: "text/css" }));
+  }
   return p;
 }
 
@@ -924,12 +933,30 @@ await check("Board (connected): loads posts from the sheet, posts and reports th
   await p2.close();
 });
 
+await check("Map library: the satellite map starts with no script errors (Leaflet)", async () => {
+  if (!fs.existsSync(path.join(root, "node_modules", "leaflet", "dist", "leaflet.js"))) { console.log("  (skipped: run npm install to get leaflet)"); return; }
+  const f = await freshPage({ leaflet: true });
+  const before = pageErrors.length;
+  await f.goto(url);
+  expectEq(await f.evaluate(() => window.__inhaMapKind), "leaflet", "map kind");
+  await f.fill("[data-testid=search-input]", "60th Anniversary");
+  await f.click("[data-testid=search-submit]");
+  expectEq(await f.getAttribute("[data-testid=map]", "data-pinned"), "B60", "pinned building");
+  expectEq(await f.isVisible("[data-testid=hdr-next]"), false, "no class, no header button");
+  if (pageErrors.length > before) throw new Error("script error: " + pageErrors[before]);
+  await f.close();
+});
+
 await check("Mobile: no horizontal scroll at 390px width (every tab)", async () => {
   for (const t of ["campus", "courses", "schedule", "board"]) {
     await tab(t);
     const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
     if (sw > cw) throw new Error(`${t}: scrollWidth ${sw} > clientWidth ${cw}`);
   }
+});
+
+await check("No script errors on any page", async () => {
+  if (pageErrors.length) throw new Error(pageErrors.join(" | "));
 });
 
 await browser.close();
