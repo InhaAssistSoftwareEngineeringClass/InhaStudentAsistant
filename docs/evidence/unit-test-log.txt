@@ -6,513 +6,519 @@ TAP version 13
 # Subtest: A good post passes; text is trimmed and the category checked
 ok 1 - A good post passes; text is trimmed and the category checked
   ---
-  duration_ms: 1.576702
+  duration_ms: 1.245106
   type: 'test'
   ...
 # Subtest: Too short, or with a phone number or student ID: refused with a reason
 ok 2 - Too short, or with a phone number or student ID: refused with a reason
   ---
-  duration_ms: 0.267358
+  duration_ms: 0.239766
   type: 'test'
   ...
 # Subtest: Filter by category and words, newest first
 ok 3 - Filter by category and words, newest first
   ---
-  duration_ms: 0.471837
+  duration_ms: 0.305396
   type: 'test'
   ...
 # Subtest: Time ago and safe contact links
 ok 4 - Time ago and safe contact links
   ---
-  duration_ms: 0.368428
+  duration_ms: 0.290952
   type: 'test'
   ...
 # Subtest: Apps Script: create a post, list it; formulas are stored as text
 ok 5 - Apps Script: create a post, list it; formulas are stored as text
   ---
-  duration_ms: 3.134981
+  duration_ms: 2.561259
   type: 'test'
   ...
 # Subtest: Apps Script: refuses private info, short posts and bots; 3 reports hide a post
 ok 6 - Apps Script: refuses private info, short posts and bots; 3 reports hide a post
   ---
-  duration_ms: 0.975819
+  duration_ms: 0.876174
   type: 'test'
   ...
 # Subtest: Apps Script: the team can hide a post in the sheet, and old posts drop off
 ok 7 - Apps Script: the team can hide a post in the sheet, and old posts drop off
   ---
-  duration_ms: 4.049056
+  duration_ms: 0.631614
   type: 'test'
   ...
 # Subtest: Data: both majors loaded, ids unique, every course has a professor and a time
 ok 8 - Data: both majors loaded, ids unique, every course has a professor and a time
   ---
-  duration_ms: 1.086156
+  duration_ms: 0.682906
   type: 'test'
   ...
 # Subtest: Data: every room code points to a building that exists and has a map position
 ok 9 - Data: every room code points to a building that exists and has a map position
   ---
-  duration_ms: 3.141159
+  duration_ms: 2.455425
   type: 'test'
   ...
 # Subtest: Time: periods become clock times (period 1 = 09:00, 30 min each)
 ok 10 - Time: periods become clock times (period 1 = 09:00, 30 min each)
   ---
-  duration_ms: 0.869219
+  duration_ms: 0.596048
   type: 'test'
   ...
 # Subtest: Time: two rooms in one course ('… (6-326) /WEDWED13,… (9-203)')
 ok 11 - Time: two rooms in one course ('… (6-326) /WEDWED13,… (9-203)')
   ---
-  duration_ms: 0.290995
+  duration_ms: 0.162477
   type: 'test'
   ...
 # Subtest: Time: '5E116A' is Building \#5 East wing room 116A; 'CEL0(WEB)' is online
 ok 12 - Time: '5E116A' is Building \#5 East wing room 116A; 'CEL0(WEB)' is online
   ---
-  duration_ms: 0.14794
+  duration_ms: 0.092679
   type: 'test'
   ...
 # Subtest: Search courses by number, title (shortened or misspelled) and professor
 ok 13 - Search courses by number, title (shortened or misspelled) and professor
   ---
-  duration_ms: 15.281524
+  duration_ms: 10.950363
   type: 'test'
   ...
 # Subtest: Search professors: one name, shared first names, Korean name
 ok 14 - Search professors: one name, shared first names, Korean name
   ---
-  duration_ms: 10.487533
+  duration_ms: 6.365234
   type: 'test'
   ...
 # Subtest: Add a course to My classes: one entry per day, place understood by the room search
 ok 15 - Add a course to My classes: one entry per day, place understood by the room search
   ---
-  duration_ms: 3.720904
+  duration_ms: 4.277292
   type: 'test'
   ...
 # Subtest: Courses by major and year
 ok 16 - Courses by major and year
   ---
-  duration_ms: 0.526687
+  duration_ms: 0.34586
   type: 'test'
   ...
 # Subtest: Turn names from two bearings
 ok 17 - Turn names from two bearings
   ---
-  duration_ms: 0.761667
+  duration_ms: 0.578194
   type: 'test'
   ...
 # Subtest: At the start: 200 m on Inha-ro, then turn left onto Campus Walk
 ok 18 - At the start: 200 m on Inha-ro, then turn left onto Campus Walk
   ---
-  duration_ms: 0.504388
+  duration_ms: 0.406898
   type: 'test'
   ...
 # Subtest: Walking along: a GPS fix 8 m beside the road snaps to it and counts down
 ok 19 - Walking along: a GPS fix 8 m beside the road snaps to it and counts down
   ---
-  duration_ms: 0.185273
+  duration_ms: 0.144141
   type: 'test'
   ...
 # Subtest: After the turn: last leg, then arrival within 20 m
 ok 20 - After the turn: last leg, then arrival within 20 m
   ---
-  duration_ms: 1.193684
+  duration_ms: 0.93108
   type: 'test'
   ...
 # Subtest: Off route: 60 m away from the line
 ok 21 - Off route: 60 m away from the line
   ---
-  duration_ms: 0.183954
+  duration_ms: 0.203
   type: 'test'
   ...
 # Subtest: Works on a real route between two buildings
 ok 22 - Works on a real route between two buildings
   ---
-  duration_ms: 26.537537
+  duration_ms: 22.472988
   type: 'test'
   ...
 # Subtest: Voice: start, 30 m before the turn, after the turn, arrival — each said once
 ok 23 - Voice: start, 30 m before the turn, after the turn, arrival — each said once
   ---
-  duration_ms: 0.461413
+  duration_ms: 0.289994
   type: 'test'
   ...
 # Subtest: Spoken distances are rounded like a maps app
 ok 24 - Spoken distances are rounded like a maps app
   ---
-  duration_ms: 0.094076
+  duration_ms: 0.19341
   type: 'test'
   ...
 # Subtest: Reminder is due 20 minutes before the class, not earlier
 ok 25 - Reminder is due 20 minutes before the class, not earlier
   ---
-  duration_ms: 1.463841
+  duration_ms: 1.176435
   type: 'test'
   ...
 # Subtest: Opening the app 5 minutes before class still reminds; after the start it does not
 ok 26 - Opening the app 5 minutes before class still reminds; after the start it does not
   ---
-  duration_ms: 0.286179
+  duration_ms: 0.22502
   type: 'test'
   ...
 # Subtest: Each meeting is reminded once
 ok 27 - Each meeting is reminded once
   ---
-  duration_ms: 0.116808
+  duration_ms: 0.092441
   type: 'test'
   ...
 # Subtest: Lead time can be changed (10 min)
 ok 28 - Lead time can be changed (10 min)
   ---
-  duration_ms: 0.148163
+  duration_ms: 0.121841
   type: 'test'
   ...
 # Subtest: Next start rolls over to next week after the class has begun
 ok 29 - Next start rolls over to next week after the class has begun
   ---
-  duration_ms: 0.09245
+  duration_ms: 0.118387
   type: 'test'
   ...
 # Subtest: Old 'already reminded' keys are cleaned up
 ok 30 - Old 'already reminded' keys are cleaned up
   ---
-  duration_ms: 0.226511
+  duration_ms: 0.170703
   type: 'test'
   ...
 # Subtest: Calendar file: weekly events in Korea time with an alarm before each class
 ok 31 - Calendar file: weekly events in Korea time with an alarm before each class
   ---
-  duration_ms: 1.890735
+  duration_ms: 1.351154
   type: 'test'
   ...
 # Subtest: Graph: edges are two-way with lengths in metres
 ok 32 - Graph: edges are two-way with lengths in metres
   ---
-  duration_ms: 0.961363
+  duration_ms: 0.839099
   type: 'test'
   ...
 # Subtest: Dijkstra picks the shorter of two ways (A-B-C-E, not A-F-G-E)
 ok 33 - Dijkstra picks the shorter of two ways (A-B-C-E, not A-F-G-E)
   ---
-  duration_ms: 0.837066
+  duration_ms: 0.744632
   type: 'test'
   ...
 # Subtest: Dijkstra: an unconnected point is unreachable
 ok 34 - Dijkstra: an unconnected point is unreachable
   ---
-  duration_ms: 0.216821
+  duration_ms: 0.195224
   type: 'test'
   ...
 # Subtest: Route follows the paths and is longer than the straight line
 ok 35 - Route follows the paths and is longer than the straight line
   ---
-  duration_ms: 1.755267
+  duration_ms: 1.453598
   type: 'test'
   ...
 # Subtest: No path data: straight line, marked as not via paths
 ok 36 - No path data: straight line, marked as not via paths
   ---
-  duration_ms: 0.166134
+  duration_ms: 0.138331
   type: 'test'
   ...
 # Subtest: Start far from every path (outside campus): straight line
 ok 37 - Start far from every path (outside campus): straight line
   ---
-  duration_ms: 0.12257
+  duration_ms: 0.095397
   type: 'test'
   ...
 # Subtest: Compass directions
 ok 38 - Compass directions
   ---
-  duration_ms: 0.121029
+  duration_ms: 0.104522
   type: 'test'
   ...
 # Subtest: Quiet footpath beats a main road that is only a little shorter
 ok 39 - Quiet footpath beats a main road that is only a little shorter
   ---
-  duration_ms: 0.225737
+  duration_ms: 0.242381
   type: 'test'
   ...
 # Subtest: Steps name the street and merge legs on the same street
 ok 40 - Steps name the street and merge legs on the same street
   ---
-  duration_ms: 0.297276
+  duration_ms: 0.2147
   type: 'test'
   ...
 # Subtest: Two places side by side with no path between them: walk straight across
 ok 41 - Two places side by side with no path between them: walk straight across
   ---
-  duration_ms: 0.396436
+  duration_ms: 0.312293
   type: 'test'
   ...
 # Subtest: Real OpenStreetMap data: compact file is valid and covers the campus
 ok 42 - Real OpenStreetMap data: compact file is valid and covers the campus
   ---
-  duration_ms: 7.674205
+  duration_ms: 6.032694
   type: 'test'
   ...
 # Subtest: Real data: every building is reachable, routes are quick to compute
 ok 43 - Real data: every building is reachable, routes are quick to compute
   ---
-  duration_ms: 186.613182
+  duration_ms: 154.334625
   type: 'test'
   ...
 # Subtest: Avoid stairs: takes the longer step-free way when there is one; says so when there is none
 ok 44 - Avoid stairs: takes the longer step-free way when there is one; says so when there is none
   ---
-  duration_ms: 0.422547
+  duration_ms: 0.34821
   type: 'test'
   ...
 # Subtest: S1-AC1: '60th Anniversary' finds 60th Anniversary Hall
 ok 45 - S1-AC1: '60th Anniversary' finds 60th Anniversary Hall
   ---
-  duration_ms: 2.80685
+  duration_ms: 2.526154
   type: 'test'
   ...
 # Subtest: S1-AC1 (added): Korean name '60주년기념관' from the schedule finds the same building
 ok 46 - S1-AC1 (added): Korean name '60주년기념관' from the schedule finds the same building
   ---
-  duration_ms: 0.542812
+  duration_ms: 0.506286
   type: 'test'
   ...
 # Subtest: S1-AC1: case, spaces and hyphens do not matter
 ok 47 - S1-AC1: case, spaces and hyphens do not matter
   ---
-  duration_ms: 7.017228
+  duration_ms: 3.020008
   type: 'test'
   ...
 # Subtest: S1-AC1: every building is reachable by its English and Korean name
 ok 48 - S1-AC1: every building is reachable by its English and Korean name
   ---
-  duration_ms: 37.121502
+  duration_ms: 36.367981
   type: 'test'
   ...
 # Subtest: S1-AC2: unrecognized code 'XYZ99' returns not-found
 ok 49 - S1-AC2: unrecognized code 'XYZ99' returns not-found
   ---
-  duration_ms: 0.285269
+  duration_ms: 0.408704
   type: 'test'
   ...
 # Subtest: S1: empty or whitespace query returns empty (no error shown)
 ok 50 - S1: empty or whitespace query returns empty (no error shown)
   ---
-  duration_ms: 0.070229
+  duration_ms: 0.095606
   type: 'test'
   ...
 # Subtest: S1: ambiguous query 'Building' returns a list to choose from
 ok 51 - S1: ambiguous query 'Building' returns a list to choose from
   ---
-  duration_ms: 0.489318
+  duration_ms: 2.078249
   type: 'test'
   ...
 # Subtest: S2-AC1: directory lists floors bottom-to-top, every room has an English name
 ok 52 - S2-AC1: directory lists floors bottom-to-top, every room has an English name
   ---
-  duration_ms: 0.656422
+  duration_ms: 0.827491
   type: 'test'
   ...
 # Subtest: S2-AC2: filter '302' shows only room 302 on floor 3
 ok 53 - S2-AC2: filter '302' shows only room 302 on floor 3
   ---
-  duration_ms: 0.215017
+  duration_ms: 0.226026
   type: 'test'
   ...
 # Subtest: S2-AC2: filter with no match returns an empty list
 ok 54 - S2-AC2: filter with no match returns an empty list
   ---
-  duration_ms: 0.201878
+  duration_ms: 0.278147
   type: 'test'
   ...
 # Subtest: S2 rule: building without floor data has no directory
 ok 55 - S2 rule: building without floor data has no directory
   ---
-  duration_ms: 0.108474
+  duration_ms: 0.14131
   type: 'test'
   ...
 # Subtest: Data: ids unique; every position is inside the Inha campus area
 ok 56 - Data: ids unique; every position is inside the Inha campus area
   ---
-  duration_ms: 0.172152
+  duration_ms: 0.177201
   type: 'test'
   ...
 # Subtest: Data: the 24 numbered places of the official campus map are listed, numbers unique
 ok 57 - Data: the 24 numbered places of the official campus map are listed, numbers unique
   ---
-  duration_ms: 0.120871
+  duration_ms: 0.096571
   type: 'test'
   ...
 # Subtest: S1: wing codes from schedules find the building ('2남' -> Building \#2, '5서' -> Building \#5)
 ok 58 - S1: wing codes from schedules find the building ('2남' -> Building \#2, '5서' -> Building \#5)
   ---
-  duration_ms: 1.382043
+  duration_ms: 1.447911
   type: 'test'
   ...
 # Subtest: S1: official English map names work ('West Building' = 서호관, 'Student Center' = 학생회관)
 ok 59 - S1: official English map names work ('West Building' = 서호관, 'Student Center' = 학생회관)
   ---
-  duration_ms: 1.264236
+  duration_ms: 1.215896
   type: 'test'
   ...
 # Subtest: S2: real rooms from the campus map can be filtered ('502B' -> Global Education Center, 5F)
 ok 60 - S2: real rooms from the campus map can be filtered ('502B' -> Global Education Center, 5F)
   ---
-  duration_ms: 0.088953
+  duration_ms: 0.141964
   type: 'test'
   ...
 # Subtest: S1: a building without a map position is still found by search
 ok 61 - S1: a building without a map position is still found by search
   ---
-  duration_ms: 0.461124
+  duration_ms: 0.623919
   type: 'test'
   ...
 # Subtest: Data: every building has a position, and no two are within 10 m (catches copy-paste mistakes)
 ok 62 - Data: every building has a position, and no two are within 10 m (catches copy-paste mistakes)
   ---
-  duration_ms: 0.498886
+  duration_ms: 0.420757
   type: 'test'
   ...
 # Subtest: Data: no two buildings share an alias (avoids wrong pins)
 ok 63 - Data: no two buildings share an alias (avoids wrong pins)
   ---
-  duration_ms: 0.258149
+  duration_ms: 0.234558
   type: 'test'
   ...
 # Subtest: Schedule line: building + room in many timetable formats
 ok 64 - Schedule line: building + room in many timetable formats
   ---
-  duration_ms: 3.49396
+  duration_ms: 4.009144
   type: 'test'
   ...
 # Subtest: Schedule line: plain building names and unknown text are not treated as building + room
 ok 65 - Schedule line: plain building names and unknown text are not treated as building + room
   ---
-  duration_ms: 1.417571
+  duration_ms: 0.768466
   type: 'test'
   ...
 # Subtest: Floor from room number: 302 -> 3, 1205 -> 12, B102 -> B1, 502B -> 5
 ok 66 - Floor from room number: 302 -> 3, 1205 -> 12, B102 -> B1, 502B -> 5
   ---
-  duration_ms: 0.178412
+  duration_ms: 0.254975
   type: 'test'
   ...
 # Subtest: Find a room in the directory, or null when it is not listed
 ok 67 - Find a room in the directory, or null when it is not listed
   ---
-  duration_ms: 0.097912
+  duration_ms: 0.111399
   type: 'test'
   ...
 # Subtest: Directions: distance, walking time and map links
 ok 68 - Directions: distance, walking time and map links
   ---
-  duration_ms: 0.126085
+  duration_ms: 0.13985
   type: 'test'
   ...
 # Subtest: Saved places toggle on and off; recent keeps newest first, no duplicates, max 5
 ok 69 - Saved places toggle on and off; recent keeps newest first, no duplicates, max 5
   ---
-  duration_ms: 0.132348
+  duration_ms: 0.14629
   type: 'test'
   ...
 # Subtest: Next class: on now, later today, and wrapping to next week
 ok 70 - Next class: on now, later today, and wrapping to next week
   ---
-  duration_ms: 0.287882
+  duration_ms: 0.39738
   type: 'test'
   ...
 # Subtest: Classes are listed Monday to Sunday, then by start time
 ok 71 - Classes are listed Monday to Sunday, then by start time
   ---
-  duration_ms: 0.075445
+  duration_ms: 0.091095
   type: 'test'
   ...
 # Subtest: Suggestions: a few letters already list the right building first
 ok 72 - Suggestions: a few letters already list the right building first
   ---
-  duration_ms: 1.329334
+  duration_ms: 1.419108
   type: 'test'
   ...
 # Subtest: Suggestions: several matches are all offered (e.g. 'dorm', 'bui', 'inha')
 ok 73 - Suggestions: several matches are all offered (e.g. 'dorm', 'bui', 'inha')
   ---
-  duration_ms: 1.371778
+  duration_ms: 1.695907
   type: 'test'
   ...
 # Subtest: Search: words can be shortened and in any order ('anniv hall', 'build 5', 'center student')
 ok 74 - Search: words can be shortened and in any order ('anniv hall', 'build 5', 'center student')
   ---
-  duration_ms: 2.044736
+  duration_ms: 1.92548
   type: 'test'
   ...
 # Subtest: Search: small spelling mistakes still find the building (marked as a guess)
 ok 75 - Search: small spelling mistakes still find the building (marked as a guess)
   ---
-  duration_ms: 2.2261
+  duration_ms: 2.328827
   type: 'test'
   ...
 # Subtest: Search: numbers must match exactly, and nonsense finds nothing
 ok 76 - Search: numbers must match exactly, and nonsense finds nothing
   ---
-  duration_ms: 1.297836
+  duration_ms: 1.601798
   type: 'test'
   ...
 # Subtest: Edit distance counts swaps as one mistake
 ok 77 - Edit distance counts swaps as one mistake
   ---
-  duration_ms: 0.073513
+  duration_ms: 0.156149
   type: 'test'
   ...
 # Subtest: Schedule line: course numbers and partial-word matches are not rooms ('ISE4133', 'IS 4133')
 ok 78 - Schedule line: course numbers and partial-word matches are not rooms ('ISE4133', 'IS 4133')
   ---
-  duration_ms: 1.147454
+  duration_ms: 1.186593
+  type: 'test'
+  ...
+# Subtest: Floor plans from the team's photos: course room codes open real rooms
+ok 79 - Floor plans from the team's photos: course room codes open real rooms
+  ---
+  duration_ms: 1.326824
   type: 'test'
   ...
 # Subtest: Clash: an overlapping new class is found; back-to-back classes are not a clash
-ok 79 - Clash: an overlapping new class is found; back-to-back classes are not a clash
+ok 80 - Clash: an overlapping new class is found; back-to-back classes are not a clash
   ---
-  duration_ms: 2.407094
+  duration_ms: 1.852069
   type: 'test'
   ...
 # Subtest: Clash marks and side-by-side lanes for the grid
-ok 80 - Clash marks and side-by-side lanes for the grid
+ok 81 - Clash marks and side-by-side lanes for the grid
   ---
-  duration_ms: 0.386889
+  duration_ms: 0.348457
   type: 'test'
   ...
 # Subtest: Grid range covers every class, at least 09:00–18:00
-ok 81 - Grid range covers every class, at least 09:00–18:00
+ok 82 - Grid range covers every class, at least 09:00–18:00
   ---
-  duration_ms: 0.248442
+  duration_ms: 0.161722
   type: 'test'
   ...
 # Subtest: Free together: gaps of 30 min or more when neither has class
-ok 82 - Free together: gaps of 30 min or more when neither has class
+ok 83 - Free together: gaps of 30 min or more when neither has class
   ---
-  duration_ms: 0.223027
+  duration_ms: 0.231093
   type: 'test'
   ...
 # Subtest: Share code: round trip with Korean text; bad codes are refused
-ok 83 - Share code: round trip with Korean text; bad codes are refused
+ok 84 - Share code: round trip with Korean text; bad codes are refused
   ---
-  duration_ms: 0.574257
+  duration_ms: 0.525541
   type: 'test'
   ...
 # Subtest: Empty rooms: a room in use at that time is not listed; free-until is the next class
-ok 84 - Empty rooms: a room in use at that time is not listed; free-until is the next class
+ok 85 - Empty rooms: a room in use at that time is not listed; free-until is the next class
   ---
-  duration_ms: 2.752073
+  duration_ms: 2.430231
   type: 'test'
   ...
-1..84
-# tests 84
+1..85
+# tests 85
 # suites 0
-# pass 84
+# pass 85
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 728.08392
+# duration_ms 625.749361
