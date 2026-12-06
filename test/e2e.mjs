@@ -380,6 +380,38 @@ await check("Save a place: star stays after reloading the page", async () => {
   expectEq(await page.textContent("[data-testid=building-name]"), "Inha Hi-Tech Center", "chip opens building");
 });
 
+await check("Arriving after a walk to room 6-326: the way inside opens and the room list is shown", async () => {
+  await page.evaluate(() => { window.__inhaDemoMs = 40; });
+  await search("6-326");
+  await page.selectOption("[data-testid=route-from]", "MAIN");
+  await page.click("[data-testid=show-route]");
+  await page.click("[data-testid=walk-demo]");
+  await page.waitForFunction(() => /You have arrived/.test(document.querySelector("[data-testid=nav-dist]").textContent), null, { timeout: 20000 });
+  const then = await page.textContent("[data-testid=nav-then]");
+  if (!/Room 326 is on the 3rd floor/.test(then)) throw new Error("panel: " + then);
+  expectEq(await page.textContent("[data-testid=nav-rooms]"), "Way to 326", "button");
+  const spoken = await page.evaluate(() => window.__inhaNav.spoken);
+  if (!/You have arrived at Building #6\. Room 326 is on the 3rd floor\./.test(spoken[spoken.length - 1])) throw new Error("spoken: " + spoken[spoken.length - 1]);
+  expectEq(await page.isVisible("[data-testid=indoor]"), true, "inside view");
+  expectEq(await page.isVisible("[data-testid=directory]"), true, "room list");
+  await page.screenshot({ path: path.join(out, "f17-arrived-room.png") });
+  await page.click("[data-testid=nav-rooms]");
+  expectEq(await page.isHidden("[data-testid=nav]"), true, "walk ended");
+  expectEq(await page.textContent("[data-testid=indoor-title]"), "Room 326", "inside title");
+});
+
+await check("Arriving at a building without a chosen room lists its rooms", async () => {
+  await search("Student Center");
+  await page.selectOption("[data-testid=route-from]", "MAIN");
+  await page.click("[data-testid=show-route]");
+  await page.click("[data-testid=walk-demo]");
+  await page.waitForFunction(() => /You have arrived/.test(document.querySelector("[data-testid=nav-dist]").textContent), null, { timeout: 20000 });
+  expectEq(await page.textContent("[data-testid=nav-then]"), "The rooms of this building are listed below.", "panel");
+  expectEq(await page.textContent("[data-testid=nav-rooms]"), "Show rooms", "button");
+  expectEq(await page.isVisible("[data-testid=directory]"), true, "room list");
+  await page.click("[data-testid=nav-stop]");
+});
+
 let classesBefore = 0;
 await check("My classes: add a class, see it listed and as the next class", async () => {
   await tab("schedule");

@@ -10,6 +10,7 @@
  *   route(map, exitId, point)                    -> { exit, points, door, target, length } | null
  *   steps(map, r, ctx)                           -> ["Go up to floor 3 by ...", "Turn right and walk about 25 m", ...]
  *   metres(map, px)                              -> rough walking distance in metres
+ *   ordinal(3)                                   -> "3rd"
  *
  * Map coordinates are image pixels (x right, y down), so a positive cross product is a right turn.
  */
@@ -225,7 +226,7 @@
 
   var api = {
     floorsOf: floorsOf, cleanRoom: cleanRoom, locate: locate, door: door, route: route,
-    startChoices: startChoices, bestStart: bestStart, steps: steps, metres: metres, angle: angle, legs: legs
+    startChoices: startChoices, bestStart: bestStart, steps: steps, metres: metres, angle: angle, legs: legs, ordinal: ordinal
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.INDOOR_NAV = api;
