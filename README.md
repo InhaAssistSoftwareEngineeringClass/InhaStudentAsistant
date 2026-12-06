@@ -59,6 +59,16 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
   major and year. Times follow Inha's periods: period 1 starts at 9:00, each period is 30 minutes.
 - **Campus map** with English labels for all 24 places (satellite view, no API key).
 - **Floor directory** with a room filter (S2).
+- **Find a room inside** (6호관, 9호관, 7호관 Student Center, M Building): pick a floor and a room
+  (or type `326`, `6-326`, `432a`), and the app shows **the team's photo of that floor's
+  escape-plan sign** with the way drawn on it: from the nearest stairs (or the lift, with *Avoid
+  stairs*) along the corridors to the room, which is highlighted. Steps say what to do: "Go up to
+  the 3rd floor by the stairs beside 6-327 (west exit)", "Turn right and walk about 10 m",
+  "Room 326 is on your right". Choose other stairs in the list or tap them on the map; zoom with
+  + / − or see the whole floor. A course room (`6-326`, `M-224`) and the directory's **Map**
+  button open it directly. 13 floor photos, 384 rooms placed by hand on the photos
+  (`data/indoor.js`, made by `tools/indoor/`); rooms the signs do not show say so, and the 9-4xx
+  rooms (blurry photo) are marked as placed from the floor below. Works offline once opened.
 - **Walk there**: the route is drawn **inside InhaAssist** from your location or from any other
   building, with distance, walking time and simple steps ("head west on Inha-ro for about 120 m").
   It uses about 7,500 walkway and street points from OpenStreetMap around campus (Inha Univ.
@@ -129,7 +139,7 @@ Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 84 unit tests: search, courses, routes, walking guidance, reminders, timetable, board, data
+npm test                     # 95 unit tests: search, courses, routes, inside directions, walking guidance, reminders, timetable, board, data
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium
 npm run e2e                  # acceptance criteria in a phone-sized browser, saves screenshots
@@ -162,6 +172,8 @@ without a position yet show "Map position not added yet" and no pin.
 | `src/reminders.js` | Which class is due for a reminder; calendar (.ics) file |
 | `src/nav.js` | Live walking guidance: position on the route, next turn, voice sentences |
 | `src/timetable.js` | Clashes, grid lanes, free time together, free classrooms, share links |
+| `src/indoor.js`, `data/indoor.js`, `assets/floors/` | Directions inside: corridor routes on the floor photos, turn-by-turn steps; floor maps and room positions; the cropped sign photos |
+| `tools/indoor/` | How the floor maps are made: hand annotations per photo (`ann_*.py`), `build.py`, `grid.py` and `check.py` helpers |
 | `src/board.js`, `data/board-config.js` | Student board: post checks, filters; connection URL |
 | `tools/board-apps-script.gs` | Board back end (Google Apps Script on the team's Google Sheet) |
 | `data/buildings.js` | Building records: names (EN/KO), aliases, coordinates, floors and rooms |

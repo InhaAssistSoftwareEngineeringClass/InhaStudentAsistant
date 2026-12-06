@@ -222,6 +222,68 @@ await check("Schedule line '2남301' finds Building #2 and says to look on Floor
   if (!/Floor 3/.test(msg)) throw new Error("message was: " + msg);
 });
 
+await check("Inside: pick floor 3 and room 326 in 6호관 → the 3rd-floor sign with the route, steps say turn right, room on the right", async () => {
+  await search("6호관");
+  if (!(await page.isVisible("[data-testid=inside]"))) throw new Error("room picker not shown");
+  await page.click("[data-testid=inside-floors] [data-floor='3']");
+  await page.click("[data-testid=inside-rooms] [data-room='326']");
+  await page.waitForSelector("[data-testid=indoor]", { state: "visible" });
+  expectEq(await page.textContent("[data-testid=indoor-title]"), "Room 326", "title");
+  expectEq(await page.getAttribute("#indoor-img", "src"), "assets/floors/B6-B9-3F.jpg", "floor photo");
+  if (!(await page.$("[data-testid=indoor-svg] .rt-line"))) throw new Error("no route line drawn");
+  const steps = await page.$$eval("[data-testid=indoor-steps] li", (els) => els.map((e) => e.textContent));
+  if (!/stairs beside 6-327/.test(steps[0])) throw new Error("start: " + steps[0]);
+  if (!steps.some((x) => /^Turn right/.test(x))) throw new Error("steps: " + steps.join(" | "));
+  expectEq(steps[steps.length - 1], "Room 326 is on your right.", "last step");
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(out, "inside-6-326.png") });
+});
+
+await check("Inside: choosing other stairs (on the map or in the list) redraws the route from there", async () => {
+  await page.selectOption("[data-testid=indoor-from]", "sNW");
+  const first = await page.textContent("[data-testid=indoor-steps] li");
+  if (!/6-329 corner/.test(first)) throw new Error("start was: " + first);
+  await page.click("[data-testid=indoor-svg] [data-exit='sSW']");
+  expectEq(await page.inputValue("[data-testid=indoor-from]"), "sSW", "start after tapping the map");
+});
+
+await check("Inside: typing a room; unknown and unreadable rooms get a clear message", async () => {
+  await search("7호관");
+  await page.fill("[data-testid=inside-room]", "302");
+  await page.click("[data-testid=inside-go]");
+  if (!/not readable on our photo/.test(await page.textContent("[data-testid=inside-msg]"))) throw new Error("302 message");
+  await page.fill("[data-testid=inside-room]", "999");
+  await page.click("[data-testid=inside-go]");
+  if (!/not on our floor maps/.test(await page.textContent("[data-testid=inside-msg]"))) throw new Error("999 message");
+  await page.fill("[data-testid=inside-room]", "432a");
+  await page.click("[data-testid=inside-go]");
+  if (!/Room 432A/.test(await page.textContent("[data-testid=indoor-title]"))) throw new Error("432A title");
+});
+
+await check("Inside: avoid stairs uses the lift on 7호관 6F; buildings without floor maps have no room picker", async () => {
+  await search("7호관");
+  await page.check("[data-testid=avoid-stairs]");
+  await page.fill("[data-testid=inside-room]", "601G");
+  await page.click("[data-testid=inside-go]");
+  if (!/^🛗/.test((await page.textContent("[data-testid=indoor-from] option:checked")).trim())) throw new Error("not the lift");
+  if (!/Take the lift to the 6th floor/.test(await page.textContent("[data-testid=indoor-steps] li"))) throw new Error("lift step");
+  await page.uncheck("[data-testid=avoid-stairs]");
+  await search("Library");
+  expectEq(await page.isHidden("[data-testid=inside]"), true, "no picker for the Library");
+  expectEq(await page.isHidden("[data-testid=indoor]"), true, "inside view closed");
+});
+
+await check("Inside: a course room ('9-203') and the directory's Map button open the floor map", async () => {
+  await search("9-203");
+  await page.waitForSelector("[data-testid=indoor]", { state: "visible" });
+  expectEq(await page.textContent("[data-testid=indoor-title]"), "Room 203", "title from the room code");
+  if (!/Building #9 · Floor 2/i.test(await page.textContent("#indoor-kicker"))) throw new Error("kicker");
+  await search("M Building");
+  await page.click("[data-testid=view-directory]");
+  await page.click("[data-testid=floor-list] [data-inside-room='322']");
+  if (!/Room 322/.test(await page.textContent("[data-testid=indoor-title]"))) throw new Error("directory → 322");
+});
+
 await check("Walk there: Kakao and Google links point to the building", async () => {
   await search("Hi-Tech Center");
   const kakao = await page.getAttribute("[data-testid=go-kakao]", "href");

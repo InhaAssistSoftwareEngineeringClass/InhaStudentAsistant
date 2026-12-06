@@ -9,9 +9,9 @@
  *   still show offline.
  * - Class reminders: tapping a reminder notification opens the app on the Schedule tab.
  */
-var VERSION = "inhaassist-v11";
+var VERSION = "inhaassist-v12";
 var APP_FILES = [
-  "./", "index.html", "styles.css", "src/app.js", "src/search.js", "src/route.js", "src/courses.js", "src/reminders.js", "src/nav.js", "src/timetable.js", "src/board.js", "data/board-config.js", "data/buildings.js", "data/paths.js", "data/courses.js",
+  "./", "index.html", "styles.css", "src/app.js", "src/search.js", "src/route.js", "src/courses.js", "src/reminders.js", "src/nav.js", "src/timetable.js", "src/indoor.js", "src/board.js", "data/board-config.js", "data/buildings.js", "data/indoor.js", "data/paths.js", "data/courses.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"
 ];
 // Best effort: if the CDN is unreachable at install time the app still installs
@@ -20,12 +20,16 @@ var CDN_FILES = [
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
 ];
+// Floor maps for "Directions inside" (photos of the escape-plan signs): fetched in the
+// background at install so they also work offline inside the buildings.
+var FLOOR_MAPS = ["B6-B9-2F", "B6-B9-3F", "B6-B9-4F", "B6-B9-5F", "B6-B9-6F", "B6-7F", "B7-2F", "B7-3F", "B7-4F",
+  "B7-5F", "B7-6F", "CCE-2F", "CCE-3F"].map(function (k) { return "assets/floors/" + k + ".jpg"; });
 var TILE_CACHE = "inhaassist-tiles", MAX_TILES = 400;
 
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {
     return c.addAll(APP_FILES).then(function () {
-      return Promise.all(CDN_FILES.map(function (u) { return c.add(u).catch(function () {}); }));
+      return Promise.all(CDN_FILES.concat(FLOOR_MAPS).map(function (u) { return c.add(u).catch(function () {}); }));
     });
   }).then(function () { return self.skipWaiting(); }));
 });
