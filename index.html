@@ -24,7 +24,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="InhaAssist">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-  <link rel="stylesheet" href="styles.css?v=16" id="app-css">
+  <link rel="stylesheet" href="styles.css?v=17" id="app-css">
 </head>
 <body>
   <header class="top">
@@ -47,8 +47,9 @@
           <svg class="wx-icon" id="wx-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"></svg>
           <span class="wx-temp" id="wx-temp"></span>
         </div>
-        <button type="button" class="hdr-btn" id="settings-btn" aria-label="Display settings" aria-haspopup="dialog" data-testid="settings-btn">
+        <button type="button" class="hdr-btn" id="settings-btn" aria-label="Settings and account" aria-haspopup="dialog" data-testid="settings-btn">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+          <span class="hdr-initial" id="hdr-initial" data-testid="hdr-initial" hidden></span>
         </button>
       </div>
       <p class="wx-tip" id="wx-tip" data-testid="wx-tip" hidden></p>
@@ -500,8 +501,8 @@
       <!-- New post -->
       <section id="bd-form-card" class="card" data-testid="bd-form-card" hidden>
         <div class="card-head">
-          <h2>New post</h2>
-          <button type="button" class="close" data-close="bd-form-card" aria-label="Close new post">✕</button>
+          <h2 id="bd-form-title">New post</h2>
+          <button type="button" class="close" data-close="bd-form-card" aria-label="Close the post form">✕</button>
         </div>
         <form id="bd-form" class="bd-form" autocomplete="off" data-testid="bd-form">
           <label>Category
@@ -516,7 +517,15 @@
           <label>Title <input id="bd-title" maxlength="80" required data-testid="bd-title" placeholder="e.g. Looking for a roommate near the back gate"></label>
           <label>Text <textarea id="bd-body" maxlength="1000" rows="4" required data-testid="bd-body" placeholder="Details: where, when, price, what you need…"></textarea></label>
           <label>How to reach you (optional) <input id="bd-contact" maxlength="100" data-testid="bd-contact" placeholder="KakaoTalk open chat link or email"></label>
-          <label>Your name (optional) <input id="bd-name" maxlength="30" data-testid="bd-name" placeholder="First name or nickname"></label>
+          <label id="bd-name-row">Your name (optional) <input id="bd-name" maxlength="30" data-testid="bd-name" placeholder="First name or nickname"></label>
+          <div id="bd-photo-row" class="bd-photo-row" hidden>
+            <span class="lbl">Photos (optional, up to 3)</span>
+            <ul id="bd-thumbs" class="bd-thumbs" data-testid="bd-thumbs"></ul>
+            <label class="secondary file-btn" id="bd-photo-label">＋ Add photos
+              <input id="bd-photos" type="file" accept="image/*" multiple data-testid="bd-photos">
+            </label>
+          </div>
+          <p id="bd-as" class="note-small" data-testid="bd-as" hidden></p>
           <input id="bd-website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
           <p class="note-small">Everyone with InhaAssist can read posts. Don't post phone numbers or student IDs. For housing: never send money before you have seen the room and the contract.</p>
           <p id="bd-error" class="message error" data-testid="bd-error" hidden></p>
@@ -559,12 +568,58 @@
     </div>
 
     <!-- Display settings -->
+    <!-- Photo from a board post, full size -->
+    <div id="photo-view" class="photo-view" role="dialog" aria-modal="true" aria-label="Photo" data-testid="photo-view" hidden>
+      <img id="photo-img" alt="">
+      <button type="button" class="close" id="photo-close" aria-label="Close photo">✕</button>
+    </div>
+
     <div id="settings" class="sheet-wrap" role="dialog" aria-modal="true" aria-labelledby="settings-title" data-testid="settings" hidden>
       <div class="sheet">
         <div class="card-head">
-          <h2 id="settings-title">Display</h2>
-          <button type="button" class="close" id="settings-close" aria-label="Close display settings">✕</button>
+          <h2 id="settings-title">Settings</h2>
+          <button type="button" class="close" id="settings-close" aria-label="Close settings">✕</button>
         </div>
+        <!-- Account (shown when the team's Supabase project is set up, see docs/ACCOUNTS_SETUP.md) -->
+        <section id="acct" class="acct" data-testid="acct" aria-labelledby="acct-title" hidden>
+          <h3 id="acct-title">Account</h3>
+          <p id="acct-msg" class="message" role="status" data-testid="acct-msg" hidden></p>
+          <div id="acct-out" data-testid="acct-out">
+            <p class="note-small">Sign in with your Inha Google account (…@inha.edu) to post with photos, reply, and keep your classes, deadlines, attendance and GPA on every phone and laptop. Everything else works without an account. <a href="privacy.html">What is stored</a></p>
+            <div id="acct-demo" class="acct-demo" hidden>
+              <label for="acct-demo-email" class="note-small">Demo sign-in (no Google here): your Inha email</label>
+              <input id="acct-demo-email" type="email" autocomplete="email" placeholder="name@inha.edu" data-testid="acct-demo-email">
+            </div>
+            <button type="button" id="acct-signin" class="google-btn" data-testid="acct-signin">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14z"/><path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 6 12 6z"/></svg>
+              <span>Sign in with Inha Google</span>
+            </button>
+          </div>
+          <div id="acct-in" data-testid="acct-in" hidden>
+            <div class="acct-who">
+              <span class="acct-avatar" id="acct-avatar" aria-hidden="true"></span>
+              <div><strong id="acct-name" data-testid="acct-name"></strong><span id="acct-email" class="acct-email"></span></div>
+            </div>
+            <p id="acct-sync" class="note-small" data-testid="acct-sync"></p>
+            <div class="card-actions">
+              <button type="button" class="secondary" id="acct-profile-btn" data-testid="acct-profile-btn">Edit profile</button>
+              <button type="button" class="secondary" id="acct-sync-btn" data-testid="acct-sync-btn">Sync now</button>
+              <button type="button" class="secondary" id="acct-signout" data-testid="acct-signout">Sign out</button>
+            </div>
+          </div>
+          <form id="profile-form" class="bd-form profile-form" autocomplete="off" data-testid="profile-form" hidden>
+            <p class="note-small">Shown on your posts and replies.</p>
+            <label>Name <input id="pf-name" maxlength="30" required data-testid="pf-name" placeholder="First name or nickname"></label>
+            <label>Major <input id="pf-major" maxlength="40" list="pf-majors" data-testid="pf-major" placeholder="e.g. ISE"></label>
+            <label>Country <input id="pf-country" maxlength="40" list="pf-countries" data-testid="pf-country" placeholder="e.g. Uzbekistan"></label>
+            <label>Languages you speak <input id="pf-languages" maxlength="60" data-testid="pf-languages" placeholder="e.g. Uzbek, Russian, English"></label>
+            <datalist id="pf-majors"><option value="ISE"><option value="IBT"><option value="Computer Science"><option value="Business"><option value="Korean Language"></datalist>
+            <datalist id="pf-countries"><option value="Uzbekistan"><option value="China"><option value="Vietnam"><option value="Mongolia"><option value="Kazakhstan"><option value="Kyrgyzstan"><option value="Indonesia"><option value="India"><option value="Pakistan"><option value="Bangladesh"><option value="Nepal"><option value="Japan"><option value="Russia"><option value="Turkey"><option value="France"><option value="Germany"><option value="United States"></datalist>
+            <p id="pf-error" class="message error" data-testid="pf-error" hidden></p>
+            <button type="submit" id="pf-save" data-testid="pf-save">Save profile</button>
+          </form>
+        </section>
+        <h3 class="sheet-sub">Display</h3>
         <fieldset class="seg-set">
           <legend>Colours</legend>
           <div class="seg" role="group" aria-label="Colours" data-testid="theme-seg">
@@ -601,6 +656,7 @@
     <footer class="foot">
       A student project for ISE4133 by Team 10, not an official Inha University app.
       Building positions were checked on campus by the team; some room lists are sample data.
+      <a href="privacy.html">Privacy</a>
     </footer>
   </main>
 
@@ -653,23 +709,26 @@
 
   <!-- Leaflet from CDN; app.js falls back to a simple offline map if it fails to load. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script src="data/buildings.js?v=16"></script>
-  <script src="data/paths.js?v=16"></script>
-  <script src="src/route.js?v=16"></script>
-  <script src="src/search.js?v=16"></script>
-  <script src="data/courses.js?v=16"></script>
-  <script src="src/courses.js?v=16"></script>
-  <script src="src/reminders.js?v=16"></script>
-  <script src="src/nav.js?v=16"></script>
-  <script src="src/timetable.js?v=16"></script>
-  <script src="data/indoor.js?v=16"></script>
-  <script src="src/indoor.js?v=16"></script>
-  <script src="src/voice.js?v=16"></script>
-  <script src="src/weather.js?v=16"></script>
-  <script src="src/campuslife.js?v=16"></script>
-  <script src="data/board-config.js?v=16"></script>
-  <script src="src/board.js?v=16"></script>
-  <script src="src/app.js?v=16"></script>
+  <script src="data/buildings.js?v=17"></script>
+  <script src="data/paths.js?v=17"></script>
+  <script src="src/route.js?v=17"></script>
+  <script src="src/search.js?v=17"></script>
+  <script src="data/courses.js?v=17"></script>
+  <script src="src/courses.js?v=17"></script>
+  <script src="src/reminders.js?v=17"></script>
+  <script src="src/nav.js?v=17"></script>
+  <script src="src/timetable.js?v=17"></script>
+  <script src="data/indoor.js?v=17"></script>
+  <script src="src/indoor.js?v=17"></script>
+  <script src="src/voice.js?v=17"></script>
+  <script src="src/weather.js?v=17"></script>
+  <script src="src/campuslife.js?v=17"></script>
+  <script src="data/board-config.js?v=17"></script>
+  <script src="src/board.js?v=17"></script>
+  <script src="src/cloud.js?v=17"></script>
+  <script src="data/cloud-config.js?v=17"></script>
+  <script src="src/cloud-client.js?v=17"></script>
+  <script src="src/app.js?v=17"></script>
   <script>
     // Install as an app / work offline. Service workers only run on http(s), not file://.
     if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
