@@ -2,64 +2,493 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>InhaAssist</title>
+  <meta name="theme-color" content="#0b4ea2">
+  <meta name="description" content="Find Inha University buildings and rooms in English">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="InhaAssist">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=13" id="app-css">
 </head>
 <body>
   <header class="top">
-    <h1>InhaAssist</h1>
-    <p class="tag">Find Inha buildings and rooms in English</p>
+    <div class="top-in">
+      <h1>InhaAssist</h1>
+      <p class="tag" id="page-tag">Buildings, rooms and walking routes</p>
+    </div>
   </header>
 
   <main>
-    <!-- S1: building search -->
-    <form id="search-form" class="search" role="search" autocomplete="off">
-      <label for="search-input" class="sr-only">Building name or code</label>
-      <input id="search-input" name="q" type="search"
-             placeholder="e.g. 60th Anniversary, 60주년기념관, Hi-Tech"
-             maxlength="60" data-testid="search-input">
-      <button type="submit" data-testid="search-submit">Search</button>
-    </form>
+    <!-- ===================== CAMPUS: everything about places ===================== -->
+    <section id="tab-campus" class="page" data-testid="tab-campus" aria-labelledby="tabbtn-campus">
+      <!-- S1: building search -->
+      <form id="search-form" class="search" role="search" autocomplete="off">
+        <label for="search-input" class="sr-only">Building, or building and room from your timetable</label>
+        <div class="search-box">
+          <input id="search-input" name="q" type="search"
+                 placeholder="Building or room, e.g. Library, 60주년기념관 302"
+                 maxlength="60" data-testid="search-input"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
+          <!-- Suggestions while typing -->
+          <ul id="suggest" class="suggest" role="listbox" aria-label="Suggestions" data-testid="suggest" hidden></ul>
+        </div>
+        <button type="submit" data-testid="search-submit">Search</button>
+      </form>
 
-    <p id="message" class="message" role="status" aria-live="polite" data-testid="message"></p>
-    <ul id="choices" class="choices" data-testid="choices" hidden></ul>
-
-    <section id="map-wrap" class="map-wrap">
-      <div id="map" data-testid="map" aria-label="Campus map"></div>
-    </section>
-
-    <section id="building-card" class="card" data-testid="building-card" hidden>
-      <h2 id="building-name" data-testid="building-name"></h2>
-      <p id="building-ko" class="ko"></p>
-      <p id="building-houses" class="houses" data-testid="building-houses"></p>
-      <p class="note" id="coord-note"></p>
-      <button id="view-directory" type="button" data-testid="view-directory">View Directory</button>
-    </section>
-
-    <!-- S2: floor directory -->
-    <section id="directory" class="card" data-testid="directory" hidden>
-      <div class="dir-head">
-        <h2>Floor directory</h2>
-        <span class="badge" id="data-badge"></span>
+      <!-- Saved and recent places -->
+      <div id="quick" class="quick" data-testid="quick" hidden>
+        <div id="saved-row" class="chip-row" hidden><span class="chip-label">★ Saved</span><span id="saved-chips"></span></div>
+        <div id="recent-row" class="chip-row" hidden><span class="chip-label">Recent</span><span id="recent-chips"></span></div>
       </div>
-      <label for="room-filter" class="sr-only">Filter by room number</label>
-      <input id="room-filter" type="search" inputmode="numeric"
-             placeholder="Filter by room number, e.g. 302" data-testid="room-filter">
-      <ol id="floor-list" class="floors" data-testid="floor-list"></ol>
-      <p id="dir-empty" class="message" data-testid="dir-empty" hidden></p>
+
+      <p id="message" class="message" role="status" aria-live="polite" data-testid="message"></p>
+      <ul id="choices" class="choices" data-testid="choices" hidden></ul>
+
+      <section id="map-wrap" class="map-wrap">
+        <div id="map" data-testid="map" aria-label="Campus map"></div>
+      </section>
+
+      <section id="building-card" class="card" data-testid="building-card" hidden>
+        <div class="card-head">
+          <h2 id="building-name" data-testid="building-name"></h2>
+          <button id="save-btn" type="button" class="star" aria-pressed="false" data-testid="save-btn">☆ Save</button>
+        </div>
+        <p id="building-ko" class="ko"></p>
+        <p id="building-houses" class="houses" data-testid="building-houses"></p>
+        <p class="note" id="coord-note"></p>
+        <button id="view-directory" type="button" data-testid="view-directory">View Directory</button>
+
+        <!-- Find a room inside: floor maps from the escape-plan signs -->
+        <div id="inside" class="inside" data-testid="inside" hidden>
+          <h3>Find a room inside</h3>
+          <form id="inside-form" class="route-row" autocomplete="off">
+            <label for="inside-room" class="sr-only">Room number</label>
+            <input id="inside-room" type="search" maxlength="14" placeholder="e.g. 326" data-testid="inside-room">
+            <button id="inside-go" type="submit" data-testid="inside-go">Show inside</button>
+          </form>
+          <div class="chip-row inside-floors" id="inside-floors" role="group" aria-label="Floor" data-testid="inside-floors"></div>
+          <div class="room-grid" id="inside-rooms" data-testid="inside-rooms"></div>
+          <p id="inside-msg" class="note-small" role="status" aria-live="polite" data-testid="inside-msg"></p>
+        </div>
+
+        <!-- Walking directions -->
+        <div class="directions" data-testid="directions">
+          <h3>Walk there</h3>
+          <div class="route-row">
+            <label for="route-from" class="route-label">From</label>
+            <select id="route-from" class="route-from" data-testid="route-from">
+              <option value="me">📍 My location</option>
+            </select>
+            <button id="show-route" type="button" data-testid="show-route">Show route</button>
+          </div>
+          <label class="avoid"><input id="avoid-stairs" type="checkbox" data-testid="avoid-stairs"> Avoid stairs (step-free route)</label>
+          <p id="route-info" class="route-info" role="status" aria-live="polite" data-testid="route-info"></p>
+          <ol id="route-steps" class="route-steps" data-testid="route-steps" hidden></ol>
+          <div id="walk-actions" class="walk-actions" data-testid="walk-actions" hidden>
+            <button id="walk-start" type="button" data-testid="walk-start">▶ Start walking</button>
+            <button id="walk-demo" type="button" class="secondary" data-testid="walk-demo">Preview the walk</button>
+          </div>
+          <p id="route-credit" class="note-small" data-testid="route-credit" hidden>Walkways and street names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
+          <p class="other-apps">Or open in
+            <a id="go-kakao" target="_blank" rel="noopener noreferrer" data-testid="go-kakao">Kakao Map</a> ·
+            <a id="go-google" target="_blank" rel="noopener noreferrer" data-testid="go-google">Google Maps</a></p>
+        </div>
+      </section>
+
+      <!-- Directions inside a building, drawn on the floor's escape-plan sign -->
+      <section id="indoor" class="card indoor" data-testid="indoor" hidden>
+        <div class="card-head">
+          <div>
+            <p class="kicker" id="indoor-kicker"></p>
+            <h2 id="indoor-title" data-testid="indoor-title"></h2>
+          </div>
+          <button type="button" class="close" id="indoor-close" aria-label="Close inside directions">✕</button>
+        </div>
+        <div class="route-row">
+          <label for="indoor-from" class="route-label">Start</label>
+          <select id="indoor-from" class="route-from" data-testid="indoor-from"></select>
+        </div>
+        <p id="indoor-warn" class="indoor-warn" data-testid="indoor-warn" hidden></p>
+        <div class="indoor-view" id="indoor-view" data-testid="indoor-view">
+          <div class="indoor-canvas" id="indoor-canvas">
+            <img id="indoor-img" alt="" decoding="async">
+            <svg id="indoor-svg" data-testid="indoor-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+        </div>
+        <div class="indoor-tools">
+          <button type="button" class="secondary" id="indoor-zoom-out" aria-label="Zoom out" data-testid="indoor-zoom-out">−</button>
+          <button type="button" class="secondary" id="indoor-zoom-in" aria-label="Zoom in" data-testid="indoor-zoom-in">+</button>
+          <button type="button" class="secondary" id="indoor-fit" data-testid="indoor-fit">Whole floor</button>
+          <span class="indoor-legend"><i class="lg-start"></i>Start <i class="lg-room"></i>Room <i class="lg-exit"></i>Other stairs</span>
+        </div>
+        <ol id="indoor-steps" class="route-steps indoor-steps" data-testid="indoor-steps"></ol>
+        <p class="note-small" id="indoor-credit" data-testid="indoor-credit"></p>
+      </section>
+
+      <!-- S2: floor directory -->
+      <section id="directory" class="card" data-testid="directory" hidden>
+        <div class="dir-head">
+          <h2>Floor directory</h2>
+          <span class="badge" id="data-badge"></span>
+        </div>
+        <label for="room-filter" class="sr-only">Filter by room number</label>
+        <input id="room-filter" type="search" inputmode="numeric"
+               placeholder="Filter by room number, e.g. 302" data-testid="room-filter">
+        <ol id="floor-list" class="floors" data-testid="floor-list"></ol>
+        <p id="dir-empty" class="message" data-testid="dir-empty" hidden></p>
+      </section>
     </section>
+
+    <!-- ===================== COURSES: ISE and IBT courses, professors ===================== -->
+    <section id="tab-courses" class="page" data-testid="tab-courses" aria-labelledby="tabbtn-courses" hidden>
+      <div class="search-box solo">
+        <label for="course-q" class="sr-only">Search courses or professors</label>
+        <input id="course-q" type="search" maxlength="60" autocomplete="off" data-testid="course-search"
+               placeholder="Search a course, course number or professor">
+      </div>
+
+      <!-- Course (from search or the list) -->
+      <section id="course-card" class="card course-card" data-testid="course-card" hidden>
+        <div class="card-head">
+          <p class="kicker" id="course-code"></p>
+          <button type="button" class="close" data-close="course-card" aria-label="Close course">✕</button>
+        </div>
+        <h2 id="course-title" data-testid="course-title"></h2>
+        <p class="meta" id="course-meta"></p>
+        <p class="profs" id="course-profs"></p>
+        <ul class="slots" id="course-slots" data-testid="course-slots"></ul>
+        <button id="course-add" type="button" class="secondary" data-testid="course-add">＋ Add to My classes</button>
+        <p class="note-small" id="course-note"></p>
+      </section>
+
+      <!-- Professor -->
+      <section id="prof-card" class="card prof-card" data-testid="prof-card" hidden>
+        <div class="card-head">
+          <p class="kicker">Professor</p>
+          <button type="button" class="close" data-close="prof-card" aria-label="Close professor">✕</button>
+        </div>
+        <h2 id="prof-name" data-testid="prof-name"></h2>
+        <p class="meta" id="prof-where"></p>
+        <ul class="prof-courses" id="prof-courses" data-testid="prof-courses"></ul>
+        <p class="note-small">Office locations are not in the app yet.</p>
+      </section>
+
+      <!-- Search results (while typing) -->
+      <section id="course-results" class="card" data-testid="course-results" hidden>
+        <ul id="course-result-list" class="course-list"></ul>
+      </section>
+
+      <!-- Free classrooms (from the course timetable) -->
+      <details id="free-rooms" class="card free-rooms" data-testid="free-rooms">
+        <summary><h2>Free classrooms</h2><span class="sub">Find an empty room to study in</span></summary>
+        <div class="fr-row">
+          <label for="fr-day" class="sr-only">Day</label>
+          <select id="fr-day" data-testid="fr-day">
+            <option value="1">Mon</option><option value="2">Tue</option><option value="3">Wed</option>
+            <option value="4">Thu</option><option value="5">Fri</option><option value="6">Sat</option>
+          </select>
+          <label for="fr-time" class="sr-only">Time</label>
+          <input id="fr-time" type="time" value="13:00" data-testid="fr-time">
+          <button id="fr-now" type="button" class="secondary" data-testid="fr-now">Now</button>
+        </div>
+        <p id="fr-sub" class="sub" data-testid="fr-sub"></p>
+        <ul id="fr-list" class="fr-list" data-testid="fr-list"></ul>
+        <p class="note-small">Uses the ISE and IBT course timetable only: other departments, club meetings or a locked door can still keep a room busy.</p>
+      </details>
+
+      <!-- All courses of the two English-taught majors -->
+      <section id="courses-panel" class="card courses-panel" data-testid="courses-panel">
+        <h2>All courses</h2>
+        <p class="sub">ISE and IBT, 2026 Fall</p>
+        <div class="course-filters">
+          <select id="cf-major" aria-label="Major" data-testid="cf-major">
+            <option value="ISE">Integrated System Engineering</option>
+            <option value="IBT">International Business &amp; Trade</option>
+          </select>
+          <div class="year-chips" id="cf-years" role="group" aria-label="School year">
+            <button type="button" class="chip on" data-year="">All</button>
+            <button type="button" class="chip" data-year="1">Year 1</button>
+            <button type="button" class="chip" data-year="2">Year 2</button>
+            <button type="button" class="chip" data-year="3">Year 3</button>
+            <button type="button" class="chip" data-year="4">Year 4</button>
+          </div>
+        </div>
+        <ul id="course-list" class="course-list" data-testid="course-list"></ul>
+        <p class="note-small">From the Inha Course Schedule &amp; Syllabus. Period 1 starts at 9:00 and each period is 30 minutes; the portal's period numbers are shown too.</p>
+      </section>
+    </section>
+
+    <!-- ===================== SCHEDULE: my classes and reminders ===================== -->
+    <section id="tab-schedule" class="page" data-testid="tab-schedule" aria-labelledby="tabbtn-schedule" hidden>
+      <!-- Next class -->
+      <section id="next-class" class="card next-class" data-testid="next-class" hidden>
+        <p class="kicker" id="next-when"></p>
+        <h2 id="next-name"></h2>
+        <p class="meta" id="next-where"></p>
+        <button id="next-go" type="button" data-testid="next-class-go">Show room on the map</button>
+      </section>
+
+      <!-- Reminders -->
+      <section id="reminders" class="card reminders" data-testid="reminders">
+        <div class="card-head">
+          <div>
+            <h2>Class reminders</h2>
+            <p class="sub">A notification before each class starts</p>
+          </div>
+          <label class="switch">
+            <input id="rem-on" type="checkbox" role="switch" data-testid="rem-on">
+            <span class="sr-only">Remind me before class</span>
+            <span class="track" aria-hidden="true"><span class="knob"></span></span>
+          </label>
+        </div>
+        <div class="rem-row">
+          <label for="rem-lead">Remind me</label>
+          <select id="rem-lead" data-testid="rem-lead">
+            <option value="5">5 minutes before</option>
+            <option value="10">10 minutes before</option>
+            <option value="15">15 minutes before</option>
+            <option value="20" selected>20 minutes before (default)</option>
+            <option value="30">30 minutes before</option>
+            <option value="45">45 minutes before</option>
+            <option value="60">1 hour before</option>
+            <option value="custom">Other time…</option>
+          </select>
+        </div>
+        <div class="rem-row" id="rem-custom-row" hidden>
+          <label for="rem-custom">Minutes before class</label>
+          <input id="rem-custom" type="number" inputmode="numeric" min="1" max="180" step="1" data-testid="rem-custom">
+          <button id="rem-custom-save" type="button" class="secondary" data-testid="rem-custom-save">Set</button>
+        </div>
+        <p id="rem-status" class="rem-status" role="status" aria-live="polite" data-testid="rem-status"></p>
+        <div class="rem-actions">
+          <button id="rem-test" type="button" class="secondary" data-testid="rem-test">Send a test reminder</button>
+          <button id="rem-ics" type="button" class="secondary" data-testid="rem-ics">Add classes to my phone calendar</button>
+        </div>
+        <p class="note-small">The phone calendar keeps reminding you even when InhaAssist is closed: it gets every class as a weekly event with an alarm, until the end of the year.</p>
+      </section>
+
+      <!-- Weekly timetable -->
+      <!-- A friend's shared timetable, opened from a link -->
+      <section id="import-card" class="card import-card" data-testid="import-card" hidden>
+        <h2>Timetable from a friend</h2>
+        <p class="sub" id="import-sub"></p>
+        <ul id="import-list" class="import-list"></ul>
+        <label class="import-name">Friend's name <input id="import-name" maxlength="30" value="Friend" data-testid="import-name"></label>
+        <div class="rem-actions">
+          <button id="import-friend" type="button" data-testid="import-friend">Compare free time</button>
+          <button id="import-add" type="button" class="secondary" data-testid="import-add">Add to My classes</button>
+          <button id="import-cancel" type="button" class="secondary">Ignore</button>
+        </div>
+      </section>
+
+      <!-- Weekly timetable -->
+      <section class="card" data-testid="timetable">
+        <div class="card-head">
+          <div>
+            <h2>My week</h2>
+            <p class="sub" id="week-sub">Your classes, Monday to Sunday</p>
+          </div>
+          <div class="view-switch" role="group" aria-label="View">
+            <button type="button" class="chip on" id="view-list" aria-pressed="true" data-testid="view-list">List</button>
+            <button type="button" class="chip" id="view-grid" aria-pressed="false" data-testid="view-grid">Grid</button>
+          </div>
+        </div>
+        <ol id="class-list" class="week" data-testid="class-list"></ol>
+        <div id="week-grid" class="wgrid-wrap" data-testid="week-grid" hidden></div>
+        <p id="week-empty" class="empty" data-testid="week-empty">No classes yet. Add your first class below.</p>
+        <div class="week-actions">
+          <button id="share-btn" type="button" class="secondary" data-testid="share-btn">Share my timetable</button>
+        </div>
+        <div id="share-panel" class="share-panel" data-testid="share-panel" hidden>
+          <p class="note-small">Anyone with this link sees your class names, times and rooms. Nothing is uploaded: the timetable is inside the link.</p>
+          <div class="share-row">
+            <label for="share-link" class="sr-only">Share link</label>
+            <input id="share-link" readonly data-testid="share-link">
+            <button id="share-copy" type="button" class="secondary" data-testid="share-copy">Copy</button>
+            <button id="share-native" type="button" class="secondary" hidden>Send…</button>
+          </div>
+          <div id="share-qr" class="share-qr" data-testid="share-qr" aria-label="QR code of the share link"></div>
+          <p id="share-qr-note" class="note-small" hidden>The QR code needs an internet connection the first time.</p>
+        </div>
+      </section>
+
+      <!-- Free time with friends -->
+      <section id="friends" class="card friends" data-testid="friends">
+        <h2>Free time with friends</h2>
+        <p class="sub">When are you both free to meet? Ask a friend to tap “Share my timetable” and send you the link.</p>
+        <div id="friend-pick" class="friend-pick" hidden>
+          <div class="year-chips" id="friend-chips" role="group" aria-label="Friend" data-testid="friend-chips"></div>
+          <div class="year-chips" id="free-days" role="group" aria-label="Day" data-testid="free-days"></div>
+          <ul id="free-list" class="free-list" data-testid="free-list"></ul>
+          <button id="friend-remove" type="button" class="secondary small" data-testid="friend-remove">Remove this friend</button>
+        </div>
+        <form id="friend-paste" class="share-row" autocomplete="off">
+          <label for="friend-link" class="sr-only">Paste a friend's link</label>
+          <input id="friend-link" placeholder="Or paste a friend's link here" data-testid="friend-link">
+          <button type="submit" class="secondary" data-testid="friend-open">Open</button>
+        </form>
+        <p id="friend-error" class="message error" hidden></p>
+      </section>
+
+      <!-- Add a class -->
+      <details id="classes-panel" class="card classes" data-testid="classes-panel" open>
+        <summary><h2>Add a class</h2><span class="sub">Pick a course to fill in the times and room</span></summary>
+        <form id="class-form" class="class-form" autocomplete="off" data-testid="class-form">
+          <div class="wide c-course">
+            <label for="c-name">Course</label>
+            <div class="search-box">
+              <input id="c-name" required maxlength="60" placeholder="Type a course name or number, e.g. softw"
+                     role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="c-suggest" data-testid="c-name">
+              <ul id="c-suggest" class="suggest" role="listbox" aria-label="Course suggestions" data-testid="c-suggest" hidden></ul>
+            </div>
+            <div id="c-picked" class="c-picked" data-testid="c-picked" hidden></div>
+          </div>
+          <label>Day
+            <select id="c-day">
+              <option value="1">Mon</option><option value="2">Tue</option><option value="3">Wed</option>
+              <option value="4">Thu</option><option value="5">Fri</option><option value="6">Sat</option><option value="0">Sun</option>
+            </select>
+          </label>
+          <label>Start <input id="c-start" type="time" required value="09:00"></label>
+          <label>End <input id="c-end" type="time" required value="10:15"></label>
+          <label class="wide">Room from your timetable <input id="c-place" required maxlength="40" placeholder="e.g. 60주년기념관 302"></label>
+          <p id="class-error" class="message error" hidden></p>
+          <p id="class-ok" class="message ok wide" role="status" data-testid="class-ok" hidden></p>
+          <button type="submit" class="wide" id="class-submit" data-testid="class-submit">Add class</button>
+        </form>
+        <p class="note-small">Saved only on this phone. Nothing is sent anywhere.</p>
+      </details>
+    </section>
+
+    <!-- ===================== BOARD: announcements from students ===================== -->
+    <section id="tab-board" class="page" data-testid="tab-board" aria-labelledby="tabbtn-board" hidden>
+      <section class="card board-head">
+        <div class="card-head">
+          <div>
+            <h2>Student board</h2>
+            <p class="sub">Housing, questions, lost &amp; found and events, posted by students</p>
+          </div>
+          <button id="bd-new" type="button" data-testid="bd-new">＋ New post</button>
+        </div>
+        <p id="bd-status" class="bd-status" role="status" aria-live="polite" data-testid="bd-status"></p>
+      </section>
+
+      <!-- New post -->
+      <section id="bd-form-card" class="card" data-testid="bd-form-card" hidden>
+        <div class="card-head">
+          <h2>New post</h2>
+          <button type="button" class="close" data-close="bd-form-card" aria-label="Close new post">✕</button>
+        </div>
+        <form id="bd-form" class="bd-form" autocomplete="off" data-testid="bd-form">
+          <label>Category
+            <select id="bd-cat" data-testid="bd-cat">
+              <option value="housing">Housing (flat or roommate)</option>
+              <option value="question">Question</option>
+              <option value="lost">Lost &amp; found</option>
+              <option value="event">Event</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label>Title <input id="bd-title" maxlength="80" required data-testid="bd-title" placeholder="e.g. Looking for a roommate near the back gate"></label>
+          <label>Text <textarea id="bd-body" maxlength="1000" rows="4" required data-testid="bd-body" placeholder="Details: where, when, price, what you need…"></textarea></label>
+          <label>How to reach you (optional) <input id="bd-contact" maxlength="100" data-testid="bd-contact" placeholder="KakaoTalk open chat link or email"></label>
+          <label>Your name (optional) <input id="bd-name" maxlength="30" data-testid="bd-name" placeholder="First name or nickname"></label>
+          <input id="bd-website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <p class="note-small">Everyone with InhaAssist can read posts. Don't post phone numbers or student IDs. For housing: never send money before you have seen the room and the contract.</p>
+          <p id="bd-error" class="message error" data-testid="bd-error" hidden></p>
+          <button type="submit" id="bd-submit" data-testid="bd-submit">Post</button>
+        </form>
+      </section>
+
+      <!-- Filters -->
+      <div class="bd-filters">
+        <div class="year-chips" id="bd-cats" role="group" aria-label="Category" data-testid="bd-cats"></div>
+        <label for="bd-q" class="sr-only">Search posts</label>
+        <input id="bd-q" type="search" maxlength="60" placeholder="Search posts" data-testid="bd-q">
+      </div>
+
+      <ul id="bd-list" class="bd-list" data-testid="bd-list"></ul>
+      <p id="bd-empty" class="empty" data-testid="bd-empty" hidden>No posts here yet.</p>
+    </section>
+
+    <footer class="foot">
+      Prototype for ISE4133 · Team 10 · Positions checked on campus by the team (Oct 2026). Some room lists are sample data.
+    </footer>
   </main>
 
-  <footer class="foot">
-    Prototype for ISE4133 · Team 10 · Positions from Google Maps, not yet checked on campus. Some room lists are sample data.
-  </footer>
+  <!-- Reminder shown inside the app (also when notifications are off or not allowed) -->
+  <div id="toast" class="toast" role="alert" data-testid="toast" hidden>
+    <div class="toast-txt"><b id="toast-title"></b><span id="toast-body"></span></div>
+    <button id="toast-go" type="button" class="secondary">Show room</button>
+    <button id="toast-close" type="button" class="close" aria-label="Dismiss">✕</button>
+  </div>
+
+  <!-- Live walking guidance (like a maps app) -->
+  <div id="nav" class="nav" role="region" aria-label="Walking guidance" data-testid="nav" hidden>
+    <div class="nav-top">
+      <div class="nav-turn" aria-hidden="true"><span id="nav-arrow">↑</span></div>
+      <div class="nav-txt">
+        <b id="nav-dist" data-testid="nav-dist"></b>
+        <span id="nav-now" data-testid="nav-now"></span>
+        <span id="nav-then" class="then" data-testid="nav-then"></span>
+      </div>
+      <button id="nav-voice" type="button" class="nav-voice" aria-pressed="true" data-testid="nav-voice" aria-label="Voice guidance on">🔊</button>
+    </div>
+    <div class="nav-bottom">
+      <span id="nav-left" data-testid="nav-left"></span>
+      <button id="nav-center" type="button" class="secondary" data-testid="nav-center" hidden>Re-center</button>
+      <button id="nav-rooms" type="button" class="nav-rooms" data-testid="nav-rooms" hidden>Show rooms</button>
+      <button id="nav-stop" type="button" data-testid="nav-stop">End</button>
+    </div>
+  </div>
+
+  <!-- Bottom tabs: places / courses / my schedule -->
+  <nav class="tabbar" aria-label="Sections" data-testid="tabbar">
+    <button type="button" id="tabbtn-campus" data-tab="campus" aria-current="page" data-testid="tabbtn-campus">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="9.5" r="2.5" fill="currentColor"/></svg>
+      <span>Campus</span>
+    </button>
+    <button type="button" id="tabbtn-courses" data-tab="courses" data-testid="tabbtn-courses">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <span>Courses</span>
+    </button>
+    <button type="button" id="tabbtn-schedule" data-tab="schedule" data-testid="tabbtn-schedule">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Schedule</span>
+      <span class="dot" id="sched-dot" hidden></span>
+    </button>
+    <button type="button" id="tabbtn-board" data-tab="board" data-testid="tabbtn-board">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Board</span>
+    </button>
+  </nav>
 
   <!-- Leaflet from CDN; app.js falls back to a simple offline map if it fails to load. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script src="data/buildings.js"></script>
-  <script src="src/search.js"></script>
-  <script src="src/app.js"></script>
+  <script src="data/buildings.js?v=13"></script>
+  <script src="data/paths.js?v=13"></script>
+  <script src="src/route.js?v=13"></script>
+  <script src="src/search.js?v=13"></script>
+  <script src="data/courses.js?v=13"></script>
+  <script src="src/courses.js?v=13"></script>
+  <script src="src/reminders.js?v=13"></script>
+  <script src="src/nav.js?v=13"></script>
+  <script src="src/timetable.js?v=13"></script>
+  <script src="data/indoor.js?v=13"></script>
+  <script src="src/indoor.js?v=13"></script>
+  <script src="data/board-config.js?v=13"></script>
+  <script src="src/board.js?v=13"></script>
+  <script src="src/app.js?v=13"></script>
+  <script>
+    // Install as an app / work offline. Service workers only run on http(s), not file://.
+    if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+        .then(function (reg) { if (reg.update) reg.update().catch(function () {}); }).catch(function () {});
+    }
+  </script>
 </body>
 </html>

@@ -13,7 +13,11 @@ fs.mkdirSync(out, { recursive: true });
 
 const offline = process.argv.includes("--offline"); // block CDN + tiles to test the fallback map
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+// Phone near the Inha main gate, so "Show my location" has a position to use.
+const page = await browser.newPage({
+  viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+  geolocation: { latitude: 37.4479, longitude: 126.6536 }, permissions: ["geolocation"]
+});
 if (offline) await page.route(/^https?:\/\//, (r) => r.abort());
 
 let failures = 0;
@@ -22,7 +26,9 @@ async function check(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "-", e.message); }
 }
 const expectEq = (a, b, what) => { if (a !== b) throw new Error(`${what}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
+async function tab(name) { await page.click(`[data-testid=tabbtn-${name}]`); }
 async function search(q) {
+  if (!(await page.isVisible("[data-testid=tab-campus]"))) await tab("campus");
   await page.fill("[data-testid=search-input]", q);
   await page.click("[data-testid=search-submit]");
 }
@@ -83,9 +89,617 @@ await check("Security: HTML in the search box is shown as text, not executed", a
   expectEq(await page.locator("[data-testid=message] img").count(), 0, "img element injected");
 });
 
-await check("Mobile: no horizontal scroll at 390px width", async () => {
-  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
-  if (sw > cw) throw new Error(`scrollWidth ${sw} > clientWidth ${cw}`);
+// ---------- Suggestions while typing ----------
+await check("Suggestions: typing 'lib' lists the Library, tapping it opens the building", async () => {
+  await page.fill("[data-testid=search-input]", "");
+  await page.type("[data-testid=search-input]", "lib");
+  await page.waitForSelector("[data-testid=suggest] .opt", { timeout: 3000 });
+  const first = await page.textContent("[data-testid=suggest] .opt .en");
+  if (!/Jungseok Memorial Library/.test(first)) throw new Error("first suggestion: " + first);
+  await page.screenshot({ path: path.join(out, "f4-suggestions.png") });
+  await page.click("[data-testid=suggest] .opt >> nth=0");
+  expectEq(await page.textContent("[data-testid=building-name]"), "Jungseok Memorial Library", "opened");
+  expectEq(await page.isHidden("[data-testid=suggest]"), true, "list closes");
+});
+
+await check("Suggestions: 'dorm' offers both dormitories; arrow keys + Enter choose", async () => {
+  await page.fill("[data-testid=search-input]", "dorm");
+  await page.waitForSelector("[data-testid=suggest] .opt");
+  const names = await page.$$eval("[data-testid=suggest] .opt .en", (els) => els.map((e) => e.textContent));
+  expectEq(names.length, 2, "two suggestions");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  expectEq(await page.textContent("[data-testid=building-name]"), "2nd / 3rd Dormitory", "second option chosen");
+});
+
+await check("Suggestions: a spelling mistake ('anniversery') shows 'Did you mean…' and Search still opens it", async () => {
+  await page.fill("[data-testid=search-input]", "anniversery");
+  await page.waitForSelector("[data-testid=suggest] .hint");
+  const hint = await page.textContent("[data-testid=suggest] .hint");
+  if (!/Did you mean/.test(hint)) throw new Error("hint: " + hint);
+  await page.screenshot({ path: path.join(out, "f5-did-you-mean.png") });
+  await page.click("[data-testid=search-submit]");
+  expectEq(await page.textContent("[data-testid=building-name]"), "60th Anniversary Hall", "opened");
+  const msg = await page.textContent("[data-testid=message]");
+  if (!/closest match/.test(msg)) throw new Error("message: " + msg);
+});
+
+await check("Suggestions: a timetable line suggests the room first", async () => {
+  await page.fill("[data-testid=search-input]", "60주년기념관 302");
+  await page.waitForSelector("[data-testid=suggest] .opt.room");
+  const t = await page.textContent("[data-testid=suggest] .opt.room");
+  if (!/Room 302 · 60th Anniversary Hall/.test(t) || !/Floor 3/.test(t)) throw new Error("room suggestion: " + t);
+  await page.click("[data-testid=suggest] .opt.room");
+  const rooms = await page.$$eval("[data-testid=floor-list] [data-room]", (els) => els.map((e) => e.dataset.room));
+  expectEq(rooms.join(","), "302", "jumped to room");
+});
+
+// ---------- Courses and professors ----------
+await check("Course number 'ISE4133' opens the course: time, room in M Building (Continuing Education), map pin", async () => {
+  await search("ISE4133");
+  expectEq(await page.isVisible("[data-testid=course-card]"), true, "course card");
+  expectEq(await page.textContent("[data-testid=course-title]"), "Software Engineering", "title");
+  const slots = await page.textContent("[data-testid=course-slots]");
+  if (!/Tue 09:00–12:00/.test(slots) || !/Room 224 \(M-224\)/.test(slots)) throw new Error("slots: " + slots);
+  expectEq(await page.isVisible("[data-testid=tab-courses]"), true, "opens on the Courses tab");
+  expectEq(await page.evaluate(() => location.hash), "#courses", "address shows the tab");
+  await page.screenshot({ path: path.join(out, "f6-course-card.png"), fullPage: true });
+});
+
+await check("Course card: 'Show room' opens the building at that room; 'Add to My classes' adds it", async () => {
+  await page.click("[data-testid=course-slots] .go >> nth=0");
+  expectEq(await page.textContent("[data-testid=building-name]"), "Center for Continuing Education", "building");
+  expectEq(await page.isVisible("[data-testid=tab-campus]"), true, "switches to the Campus tab");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "CCE", "map pin");
+  await tab("courses");
+  expectEq(await page.isVisible("[data-testid=course-card]"), true, "course card kept on its tab");
+  await page.click("[data-testid=course-add]");
+  expectEq((await page.textContent("[data-testid=course-add]")).trim(), "✓ In My classes", "button state");
+  const list = await page.textContent("[data-testid=class-list]");
+  if (!/ISE4133 Software Engineering/.test(list) || !/M-224/.test(list)) throw new Error("classes: " + list);
+});
+
+await check("Professor 'kabir' opens the professor with all his courses", async () => {
+  await search("kabir");
+  expectEq(await page.textContent("[data-testid=prof-name]"), "KABIR HUMAYUN", "name");
+  const n = await page.locator("[data-testid=prof-courses] li").count();
+  if (n < 6) throw new Error("courses listed: " + n);
+  await page.click("[data-testid=prof-courses] .course-row >> nth=0");
+  expectEq(await page.isVisible("[data-testid=course-card]"), true, "course opens from professor");
+});
+
+await check("'mehdi' lists both professors; 'software' lists matching courses", async () => {
+  await search("mehdi");
+  const profs = await page.$$eval("[data-testid=choices] .t", (els) => els.map((e) => e.textContent));
+  expectEq(profs.sort().join(","), "MEHDI PIRAHANDEH,MEHDI SHAMOHAMMADI", "professors");
+  await search("software");
+  const courses = await page.$$eval("[data-testid=choices] .t", (els) => els.map((e) => e.textContent));
+  if (!courses.includes("Software Engineering") || !courses.includes("Software Programming")) throw new Error("courses: " + courses);
+});
+
+await check("Suggestions show courses and professors while typing ('softw', 'IGS193')", async () => {
+  await page.fill("[data-testid=search-input]", "");
+  await page.type("[data-testid=search-input]", "softw");
+  await page.waitForSelector("[data-testid=suggest] .opt.course");
+  await page.screenshot({ path: path.join(out, "f7-course-suggestions.png") });
+  await page.fill("[data-testid=search-input]", "IGS193");
+  await page.waitForSelector("[data-testid=suggest] .opt.course");
+  const first = await page.textContent("[data-testid=suggest] .opt >> nth=0");
+  if (!/IGS193/.test(first)) throw new Error("first: " + first);
+  await page.keyboard.press("Escape");
+});
+
+await check("Courses panel: IBT Year 1 list, tap a course to open it", async () => {
+  await tab("courses");
+  await page.fill("[data-testid=course-search]", "");
+  await page.dispatchEvent("[data-testid=course-search]", "input");
+  await page.selectOption("[data-testid=cf-major]", "IBT");
+  await page.click("#cf-years button[data-year='1']");
+  const titles = await page.$$eval("[data-testid=course-list] .course-row .t", (els) => els.map((e) => e.textContent));
+  if (!titles.includes("Business Software Applications") || titles.includes("Software Engineering")) throw new Error("titles: " + titles);
+  await page.locator("[data-testid=courses-panel]").screenshot({ path: path.join(out, "f8-course-list.png") });
+  await page.click("[data-testid=course-list] .course-row >> nth=0");
+  expectEq(await page.isVisible("[data-testid=course-card]"), true, "course opens");
+});
+
+// ---------- Final-demo features ----------
+await check("Schedule line '60주년기념관 302' opens the building at Room 302, Floor 3", async () => {
+  await search("60주년기념관 302");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B60", "pinned building");
+  expectEq(await page.isVisible("[data-testid=directory]"), true, "directory open");
+  const rooms = await page.$$eval("[data-testid=floor-list] [data-room]", (els) => els.map((e) => e.dataset.room));
+  expectEq(rooms.join(","), "302", "rooms shown");
+  const msg = await page.textContent("[data-testid=message]");
+  if (!msg.includes("Floor 3")) throw new Error("message was: " + msg);
+  await page.screenshot({ path: path.join(out, "f1-schedule-line.png") });
+});
+
+await check("Schedule line '2남301' finds Building #2 and says to look on Floor 3", async () => {
+  await search("2남301");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B2", "pinned building");
+  const msg = await page.textContent("[data-testid=message]");
+  if (!/Floor 3/.test(msg)) throw new Error("message was: " + msg);
+});
+
+await check("Inside: pick floor 3 and room 326 in 6호관 → the 3rd-floor sign with the route, steps say turn right, room on the right", async () => {
+  await search("6호관");
+  if (!(await page.isVisible("[data-testid=inside]"))) throw new Error("room picker not shown");
+  await page.click("[data-testid=inside-floors] [data-floor='3']");
+  await page.click("[data-testid=inside-rooms] [data-room='326']");
+  await page.waitForSelector("[data-testid=indoor]", { state: "visible" });
+  expectEq(await page.textContent("[data-testid=indoor-title]"), "Room 326", "title");
+  expectEq(await page.getAttribute("#indoor-img", "src"), "assets/floors/B6-B9-3F.jpg", "floor photo");
+  if (!(await page.$("[data-testid=indoor-svg] .rt-line"))) throw new Error("no route line drawn");
+  const steps = await page.$$eval("[data-testid=indoor-steps] li", (els) => els.map((e) => e.textContent));
+  if (!/stairs beside 6-327/.test(steps[0])) throw new Error("start: " + steps[0]);
+  if (!steps.some((x) => /^Turn right/.test(x))) throw new Error("steps: " + steps.join(" | "));
+  expectEq(steps[steps.length - 1], "Room 326 is on your right.", "last step");
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(out, "inside-6-326.png") });
+});
+
+await check("Inside: choosing other stairs (on the map or in the list) redraws the route from there", async () => {
+  await page.selectOption("[data-testid=indoor-from]", "sNW");
+  const first = await page.textContent("[data-testid=indoor-steps] li");
+  if (!/6-329 corner/.test(first)) throw new Error("start was: " + first);
+  await page.click("[data-testid=indoor-svg] [data-exit='sSW']");
+  expectEq(await page.inputValue("[data-testid=indoor-from]"), "sSW", "start after tapping the map");
+});
+
+await check("Inside: typing a room; unknown and unreadable rooms get a clear message", async () => {
+  await search("7호관");
+  await page.fill("[data-testid=inside-room]", "302");
+  await page.click("[data-testid=inside-go]");
+  if (!/not readable on our photo/.test(await page.textContent("[data-testid=inside-msg]"))) throw new Error("302 message");
+  await page.fill("[data-testid=inside-room]", "999");
+  await page.click("[data-testid=inside-go]");
+  if (!/not on our floor maps/.test(await page.textContent("[data-testid=inside-msg]"))) throw new Error("999 message");
+  await page.fill("[data-testid=inside-room]", "432a");
+  await page.click("[data-testid=inside-go]");
+  if (!/Room 432A/.test(await page.textContent("[data-testid=indoor-title]"))) throw new Error("432A title");
+});
+
+await check("Inside: avoid stairs uses the lift on 7호관 6F; buildings without floor maps have no room picker", async () => {
+  await search("7호관");
+  await page.check("[data-testid=avoid-stairs]");
+  await page.fill("[data-testid=inside-room]", "601G");
+  await page.click("[data-testid=inside-go]");
+  if (!/^🛗/.test((await page.textContent("[data-testid=indoor-from] option:checked")).trim())) throw new Error("not the lift");
+  if (!/Take the lift to the 6th floor/.test(await page.textContent("[data-testid=indoor-steps] li"))) throw new Error("lift step");
+  await page.uncheck("[data-testid=avoid-stairs]");
+  await search("Library");
+  expectEq(await page.isHidden("[data-testid=inside]"), true, "no picker for the Library");
+  expectEq(await page.isHidden("[data-testid=indoor]"), true, "inside view closed");
+});
+
+await check("Inside: a course room ('9-203') and the directory's Map button open the floor map", async () => {
+  await search("9-203");
+  await page.waitForSelector("[data-testid=indoor]", { state: "visible" });
+  expectEq(await page.textContent("[data-testid=indoor-title]"), "Room 203", "title from the room code");
+  if (!/Building #9 · Floor 2/i.test(await page.textContent("#indoor-kicker"))) throw new Error("kicker");
+  await search("M Building");
+  await page.click("[data-testid=view-directory]");
+  await page.click("[data-testid=floor-list] [data-inside-room='322']");
+  if (!/Room 322/.test(await page.textContent("[data-testid=indoor-title]"))) throw new Error("directory → 322");
+});
+
+await check("Walk there: Kakao and Google links point to the building", async () => {
+  await search("Hi-Tech Center");
+  const kakao = await page.getAttribute("[data-testid=go-kakao]", "href");
+  const google = await page.getAttribute("[data-testid=go-google]", "href");
+  if (!kakao.startsWith("https://map.kakao.com/link/to/")) throw new Error("kakao " + kakao);
+  if (!google.includes("travelmode=walking")) throw new Error("google " + google);
+});
+
+await check("Route from my location: drawn in the app along the mapped walkways", async () => {
+  await page.selectOption("[data-testid=route-from]", "me");
+  await page.click("[data-testid=show-route]");
+  await page.waitForFunction(() => /min/.test(document.querySelector("[data-testid=route-info]").textContent), null, { timeout: 5000 });
+  const info = await page.textContent("[data-testid=route-info]");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-route"), "paths", "route kind");
+  if (!/along walkways and streets/.test(info)) throw new Error("info: " + info);
+  expectEq(await page.getAttribute("[data-testid=map]", "data-me"), "on", "start is my location");
+  expectEq(await page.isVisible("[data-testid=route-credit]"), true, "OpenStreetMap credit shown");
+  const steps = await page.$$eval("[data-testid=route-steps] li", (els) => els.map((e) => e.textContent));
+  if (!steps.length || !/Arrive at Inha Hi-Tech Center/.test(steps[steps.length - 1])) throw new Error("steps: " + steps);
+});
+await check("Route from another building follows the campus paths", async () => {
+  await page.selectOption("[data-testid=route-from]", "MAIN");
+  await page.click("[data-testid=show-route]");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-route"), "paths", "route kind");
+  const info = await page.textContent("[data-testid=route-info]");
+  if (!/^\d+ m · about \d+ min walk along walkways and streets\.$/.test(info)) throw new Error("info: " + info);
+  const steps = await page.$$eval("[data-testid=route-steps] li", (els) => els.map((e) => e.textContent));
+  if (!/^From Main Building, head (north|east|south|west)/.test(steps[0]) || steps.length < 3) throw new Error("steps: " + steps.join(" / "));
+  await page.locator("[data-testid=building-card]").screenshot({ path: path.join(out, "f2-walk-there.png") });
+});
+
+await check("Avoid stairs: option re-draws the route and says it is step-free; remembered", async () => {
+  await page.check("[data-testid=avoid-stairs]");
+  await page.waitForFunction(() => /No stairs on this route\./.test(document.querySelector("[data-testid=route-info]").textContent));
+  expectEq(await page.getAttribute("[data-testid=map]", "data-route"), "paths", "route kind");
+  expectEq(await page.evaluate(() => localStorage.getItem("inhaassist.avoidStairs")), "true", "saved");
+  await page.uncheck("[data-testid=avoid-stairs]");
+});
+
+await check("Preview the walk: live guidance with turn, distance left, voice text and arrival", async () => {
+  await page.evaluate(() => { window.__inhaDemoMs = 40; });
+  await page.selectOption("[data-testid=route-from]", "MAIN");
+  await page.click("[data-testid=show-route]");
+  expectEq(await page.isVisible("[data-testid=walk-actions]"), true, "walk buttons");
+  await page.click("[data-testid=walk-demo]");
+  expectEq(await page.isVisible("[data-testid=nav]"), true, "guidance panel");
+  await page.waitForFunction(() => /min · arrive \d\d:\d\d/.test(document.querySelector("[data-testid=nav-left]").textContent));
+  const now = await page.textContent("[data-testid=nav-now]");
+  if (!/^Head (north|east|south|west)/.test(now)) throw new Error("now: " + now);
+  await page.evaluate(() => document.getElementById("map-wrap").scrollIntoView());
+  await page.screenshot({ path: path.join(out, "f12-walking.png") });
+  await page.waitForFunction(() => /You have arrived/.test(document.querySelector("[data-testid=nav-dist]").textContent), null, { timeout: 15000 });
+  const spoken = await page.evaluate(() => window.__inhaNav.spoken);
+  if (!/^Preview of the walk/.test(spoken[0]) || !spoken.some((t) => /^Head .* for \d+ meters/.test(t)) ||
+      spoken[spoken.length - 1] !== "You have arrived at Inha Hi-Tech Center.") throw new Error("spoken: " + spoken.join(" | "));
+  await page.evaluate(() => document.getElementById("map-wrap").scrollIntoView());
+  await page.screenshot({ path: path.join(out, "f13-arrived.png") });
+  await page.click("[data-testid=nav-stop]");
+  expectEq(await page.isHidden("[data-testid=nav]"), true, "panel closes");
+});
+
+await check("Start walking: follows the phone's GPS along the route, reroutes when off it, arrives", async () => {
+  await page.context().setGeolocation({ latitude: 37.4479, longitude: 126.6536 });
+  await page.click("[data-testid=walk-start]");
+  await page.waitForSelector("[data-testid=nav]:not([hidden])");
+  await page.waitForFunction(() => window.__inhaNav && window.__inhaNav.lastG);
+  const route = await page.evaluate(() => window.__inhaNav.route.points);
+  const left0 = await page.textContent("[data-testid=nav-left]");
+  // walk to the middle of the route
+  const mid = route[Math.floor(route.length / 2)];
+  await page.context().setGeolocation({ latitude: mid[0], longitude: mid[1] });
+  await page.waitForFunction((l0) => document.querySelector("[data-testid=nav-left]").textContent !== l0, left0, { timeout: 5000 });
+  // two fixes 120 m off the route -> a new route from there
+  await page.context().setGeolocation({ latitude: mid[0] - 0.0011, longitude: mid[1] });
+  await page.waitForTimeout(300);
+  await page.context().setGeolocation({ latitude: mid[0] - 0.00111, longitude: mid[1] + 0.00001 });
+  await page.waitForFunction(() => window.__inhaNav.spoken.includes("Rerouting."), null, { timeout: 5000 });
+  // reach the building
+  const end = route[route.length - 1];
+  await page.context().setGeolocation({ latitude: end[0], longitude: end[1] });
+  await page.waitForFunction(() => /You have arrived/.test(document.querySelector("[data-testid=nav-dist]").textContent), null, { timeout: 5000 });
+  await page.click("[data-testid=nav-stop]");
+  await page.context().setGeolocation({ latitude: 37.4479, longitude: 126.6536 });
+});
+
+await check("Save a place: star stays after reloading the page", async () => {
+  await page.click("[data-testid=save-btn]");
+  expectEq((await page.textContent("[data-testid=save-btn]")).trim(), "★ Saved", "star label");
+  await page.reload();
+  expectEq(await page.isVisible("[data-testid=quick]"), true, "saved row visible after reload");
+  const chips = await page.$$eval("#saved-chips .chip", (els) => els.map((e) => e.dataset.id));
+  if (!chips.includes("HT")) throw new Error("saved chips: " + chips);
+  await page.click("#saved-chips .chip[data-id=HT]");
+  expectEq(await page.textContent("[data-testid=building-name]"), "Inha Hi-Tech Center", "chip opens building");
+});
+
+await check("Arriving after a walk to room 6-326: the way inside opens and the room list is shown", async () => {
+  await page.evaluate(() => { window.__inhaDemoMs = 40; });
+  await search("6-326");
+  await page.selectOption("[data-testid=route-from]", "MAIN");
+  await page.click("[data-testid=show-route]");
+  await page.click("[data-testid=walk-demo]");
+  await page.waitForFunction(() => /You have arrived/.test(document.querySelector("[data-testid=nav-dist]").textContent), null, { timeout: 20000 });
+  const then = await page.textContent("[data-testid=nav-then]");
+  if (!/Room 326 is on the 3rd floor/.test(then)) throw new Error("panel: " + then);
+  expectEq(await page.textContent("[data-testid=nav-rooms]"), "Way to 326", "button");
+  const spoken = await page.evaluate(() => window.__inhaNav.spoken);
+  if (!/You have arrived at Building #6\. Room 326 is on the 3rd floor\./.test(spoken[spoken.length - 1])) throw new Error("spoken: " + spoken[spoken.length - 1]);
+  expectEq(await page.isVisible("[data-testid=indoor]"), true, "inside view");
+  expectEq(await page.isVisible("[data-testid=directory]"), true, "room list");
+  await page.screenshot({ path: path.join(out, "f17-arrived-room.png") });
+  await page.click("[data-testid=nav-rooms]");
+  expectEq(await page.isHidden("[data-testid=nav]"), true, "walk ended");
+  expectEq(await page.textContent("[data-testid=indoor-title]"), "Room 326", "inside title");
+});
+
+await check("Arriving at a building without a chosen room lists its rooms", async () => {
+  await search("Student Center");
+  await page.selectOption("[data-testid=route-from]", "MAIN");
+  await page.click("[data-testid=show-route]");
+  await page.click("[data-testid=walk-demo]");
+  await page.waitForFunction(() => /You have arrived/.test(document.querySelector("[data-testid=nav-dist]").textContent), null, { timeout: 20000 });
+  expectEq(await page.textContent("[data-testid=nav-then]"), "The rooms of this building are listed below.", "panel");
+  expectEq(await page.textContent("[data-testid=nav-rooms]"), "Show rooms", "button");
+  expectEq(await page.isVisible("[data-testid=directory]"), true, "room list");
+  await page.click("[data-testid=nav-stop]");
+});
+
+let classesBefore = 0;
+await check("My classes: add a class, see it listed and as the next class", async () => {
+  await tab("schedule");
+  if (!(await page.isVisible("#class-form"))) await page.click("#classes-panel summary");
+  classesBefore = await page.locator("[data-testid=class-list] li.cls").count();
+  await page.fill("#c-name", "Software Engineering");
+  await page.selectOption("#c-day", "1");
+  await page.fill("#c-start", "10:30");
+  await page.fill("#c-end", "11:45");
+  await page.fill("#c-place", "60주년기념관 302");
+  await page.click("#class-form button[type=submit]");
+  expectEq(await page.locator("[data-testid=class-list] li.cls").count(), classesBefore + 1, "classes listed");
+  expectEq(await page.isVisible("[data-testid=next-class]"), true, "next class banner");
+  const banner = await page.textContent("[data-testid=next-class]");
+  if (!/Software Engineering/.test(banner)) throw new Error("banner: " + banner);
+  await page.screenshot({ path: path.join(out, "f3-my-classes.png"), fullPage: true });
+  await page.click("[data-testid=next-class-go]");
+  expectEq(await page.isVisible("[data-testid=tab-campus]"), true, "opens the Campus tab");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B60", "banner opens class room");
+  await tab("schedule");
+});
+
+await check("My classes: an unknown room is refused with a clear message", async () => {
+  await page.fill("#c-name", "Mystery");
+  await page.fill("#c-place", "XYZ 999");
+  await page.click("#class-form button[type=submit]");
+  expectEq(await page.isVisible("#class-error"), true, "error shown");
+  expectEq(await page.locator("[data-testid=class-list] li.cls").count(), classesBefore + 1, "nothing added");
+});
+
+await check("My classes: typing 'operat' suggests the course; choosing it fills times and room, adds both meetings", async () => {
+  const before = await page.locator("[data-testid=class-list] li.cls").count();
+  await page.fill("#c-name", "");
+  await page.click("#c-name");
+  await page.keyboard.type("operat");
+  expectEq(await page.isVisible("[data-testid=c-suggest]"), true, "course suggestions shown");
+  const first = await page.textContent("#c-suggest .opt");
+  if (!/Operating System/.test(first)) throw new Error("first suggestion: " + first);
+  await page.click("#c-suggest .opt");
+  expectEq(await page.inputValue("#c-name"), "ISE3137 Operating System", "course name filled");
+  expectEq(await page.inputValue("#c-day"), "3", "day filled (Wed)");
+  expectEq(await page.inputValue("#c-start"), "13:30", "start filled");
+  expectEq(await page.inputValue("#c-end"), "15:00", "end filled");
+  expectEq(await page.inputValue("#c-place"), "6-326", "room filled");
+  const picked = await page.textContent("[data-testid=c-picked]");
+  if (!/Wed 13:30/.test(picked) || !/Fri 13:30/.test(picked)) throw new Error("picked box: " + picked);
+  expectEq((await page.textContent("[data-testid=class-submit]")).trim(), "Add all 2 class times", "button label");
+  await page.screenshot({ path: path.join(out, "f9-class-autofill.png"), fullPage: false });
+  await page.click("[data-testid=class-submit]");
+  expectEq(await page.locator("[data-testid=class-list] li.cls").count(), before + 2, "both meetings added");
+  expectEq(await page.isVisible("[data-testid=class-ok]"), true, "confirmation shown");
+  expectEq(await page.inputValue("#c-name"), "", "form cleared");
+  // Keyboard: arrow down + Enter picks; changing the room by hand makes it a single class again
+  await page.click("#c-name");
+  await page.keyboard.type("data struc");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  expectEq(await page.inputValue("#c-place"), "60주년-808", "room filled by keyboard");
+  await page.fill("#c-place", "60주년기념관 809");
+  await page.dispatchEvent("#c-place", "change");
+  expectEq(await page.isVisible("[data-testid=c-picked]"), false, "manual edit drops the course times");
+  expectEq((await page.textContent("[data-testid=class-submit]")).trim(), "Add class", "button back to single");
+  await page.fill("#c-name", "");
+  await page.fill("#c-place", "");
+});
+
+// ---------- Tabs, course search, reminders ----------
+await check("Tabs: Campus / Courses / Schedule switch pages, and the address opens a tab", async () => {
+  await tab("courses");
+  expectEq(await page.isVisible("[data-testid=tab-courses]"), true, "courses page");
+  expectEq(await page.isHidden("[data-testid=tab-campus]"), true, "campus page hidden");
+  expectEq(await page.getAttribute("[data-testid=tabbtn-courses]", "aria-current"), "page", "tab marked");
+  await page.goto(url + "#schedule");
+  expectEq(await page.isVisible("[data-testid=tab-schedule]"), true, "#schedule opens Schedule");
+  expectEq(await page.textContent("#page-tag"), "Your classes and reminders", "header tag");
+});
+
+await check("Courses tab: search finds professors and courses as you type", async () => {
+  await tab("courses");
+  await page.fill("[data-testid=course-search]", "kabir");
+  await page.dispatchEvent("[data-testid=course-search]", "input");
+  expectEq(await page.isVisible("[data-testid=course-results]"), true, "results shown");
+  expectEq(await page.isHidden("[data-testid=courses-panel]"), true, "full list hidden while searching");
+  const rows = await page.$$eval("#course-result-list .course-row .t", (els) => els.map((e) => e.textContent));
+  if (rows[0] !== "KABIR HUMAYUN" || rows.length < 4) throw new Error("rows: " + rows);
+  await page.click("#course-result-list .course-row >> nth=1");
+  expectEq(await page.isVisible("[data-testid=course-card]"), true, "course opens");
+  await page.fill("[data-testid=course-search]", "");
+  await page.dispatchEvent("[data-testid=course-search]", "input");
+  expectEq(await page.isVisible("[data-testid=courses-panel]"), true, "full list back");
+});
+
+await check("Reminders: off by default; turning on shows the status; time is 20 min and can be changed", async () => {
+  await tab("schedule");
+  expectEq(await page.isChecked("[data-testid=rem-on]"), false, "off by default");
+  expectEq(await page.inputValue("[data-testid=rem-lead]"), "20", "default 20 min");
+  await page.click(".switch .track");
+  expectEq(await page.isChecked("[data-testid=rem-on]"), true, "switched on");
+  const st = await page.textContent("[data-testid=rem-status]");
+  if (!/^On/.test(st)) throw new Error("status: " + st);
+  await page.selectOption("[data-testid=rem-lead]", "custom");
+  expectEq(await page.isVisible("[data-testid=rem-custom]"), true, "custom box");
+  await page.fill("[data-testid=rem-custom]", "25");
+  await page.click("[data-testid=rem-custom-save]");
+  expectEq(await page.inputValue("[data-testid=rem-lead]"), "custom", "custom chosen");
+  await page.reload();
+  expectEq(await page.isChecked("[data-testid=rem-on]"), true, "stays on after reload");
+  expectEq(await page.inputValue("[data-testid=rem-custom]"), "25", "custom time kept");
+  await page.selectOption("[data-testid=rem-lead]", "20");
+  expectEq(await page.isHidden("[data-testid=rem-custom]"), true, "custom box closes");
+});
+
+await check("Reminders: a class starting in 10 minutes shows a reminder", async () => {
+  const [day, hhmm, end] = await page.evaluate(() => {
+    const d = new Date(Date.now() + 10 * 60000 + 30000), e = new Date(d.getTime() + 75 * 60000);
+    const f = (x) => String(x.getHours()).padStart(2, "0") + ":" + String(x.getMinutes()).padStart(2, "0");
+    return [String(d.getDay()), f(d), f(e)];
+  });
+  if (end <= hhmm) return; // too close to midnight for this check
+  if (!(await page.isVisible("#class-form"))) await page.click("#classes-panel summary");
+  await page.fill("#c-name", "Reminder Test");
+  await page.selectOption("#c-day", day);
+  await page.fill("#c-start", hhmm);
+  await page.fill("#c-end", end);
+  await page.fill("#c-place", "Library");
+  await page.click("[data-testid=class-submit]");
+  if ((await page.textContent("[data-testid=class-submit]")).trim() === "Add anyway") await page.click("[data-testid=class-submit]");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForSelector("[data-testid=toast]:not([hidden])", { timeout: 3000 });
+  const t = await page.textContent("[data-testid=toast]");
+  if (!/Reminder Test in 1[01] min/.test(t)) throw new Error("toast: " + t);
+  await page.screenshot({ path: path.join(out, "f11-reminder.png") });
+  await page.click("#toast-go");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "LIB", "reminder opens the room");
+  // shown once only
+  await tab("schedule");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  expectEq(await page.isHidden("[data-testid=toast]"), true, "not repeated");
+});
+
+await check("Reminders: test button and calendar file with alarms", async () => {
+  await page.click("[data-testid=rem-test]");
+  expectEq(await page.isVisible("[data-testid=toast]"), true, "test reminder shown");
+  await page.click("#toast-close");
+  await page.click("[data-testid=rem-ics]");
+  const ics = await page.evaluate(() => window.__inhaICS || "");
+  if (!/BEGIN:VEVENT/.test(ics) || !/TRIGGER:-PT20M/.test(ics) || !/RRULE:FREQ=WEEKLY/.test(ics)) throw new Error("ics: " + ics.slice(0, 200));
+  await page.screenshot({ path: path.join(out, "f10-schedule.png"), fullPage: true });
+});
+
+await check("Clash warning: a class at the same time as another asks first; 'Add anyway' adds it and marks both", async () => {
+  await tab("schedule");
+  if (!(await page.isVisible("#class-form"))) await page.click("#classes-panel summary");
+  const before = await page.locator("[data-testid=class-list] li.cls").count();
+  await page.fill("#c-name", "Clash Test");
+  await page.selectOption("#c-day", "3");
+  await page.fill("#c-start", "14:00");
+  await page.fill("#c-end", "15:30");
+  await page.fill("#c-place", "Library");
+  await page.click("[data-testid=class-submit]");
+  const warn = await page.textContent("#class-error");
+  if (!/Time clash with ISE3137 Operating System \(Wed 13:30–15:00\)/.test(warn)) throw new Error("warning: " + warn);
+  expectEq(await page.locator("[data-testid=class-list] li.cls").count(), before, "not added yet");
+  expectEq((await page.textContent("[data-testid=class-submit]")).trim(), "Add anyway", "button");
+  await page.click("[data-testid=class-submit]");
+  expectEq(await page.locator("[data-testid=class-list] li.cls").count(), before + 1, "added after confirming");
+  expectEq(await page.locator("[data-testid=class-list] .clash-tag").count() >= 2, true, "both classes marked");
+});
+
+await check("Grid view: the week as a timetable grid; tapping a class opens its room", async () => {
+  await page.click("[data-testid=view-grid]");
+  expectEq(await page.isVisible("[data-testid=week-grid]"), true, "grid shown");
+  expectEq(await page.isHidden("[data-testid=class-list]"), true, "list hidden");
+  const n = await page.locator("#week-grid .wg-cls").count();
+  expectEq(n, await page.locator("[data-testid=class-list] li.cls").count(), "one block per class");
+  expectEq(await page.locator("#week-grid .wg-cls.clash").count() >= 2, true, "clashes in red");
+  await page.locator("[data-testid=timetable]").screenshot({ path: path.join(out, "f15-grid.png") });
+  await page.click("#week-grid .wg-cls >> text=Operating System >> nth=0");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B6", "room of the class");
+  await tab("schedule");
+  await page.click("[data-testid=view-list]");
+});
+
+await check("Share timetable: link opens on another phone; compare free time with a friend", async () => {
+  await page.click("[data-testid=share-btn]");
+  const link = await page.inputValue("[data-testid=share-link]");
+  if (!/#t=[A-Za-z0-9_-]{20,}$/.test(link)) throw new Error("link: " + link);
+  const p2 = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  if (offline) await p2.route(/^https?:\/\//, (r) => r.abort());
+  await p2.goto(url);
+  await p2.evaluate(() => { localStorage.clear(); localStorage.setItem("inhaassist.classes", JSON.stringify([
+    { id: 1, name: "Marketing", day: 3, start: "09:00", end: "12:00", place: "Library" }])); });
+  await p2.goto("about:blank");
+  await p2.goto(link);
+  expectEq(await p2.isVisible("[data-testid=import-card]"), true, "import card on the friend's phone");
+  await p2.fill("[data-testid=import-name]", "Tuymurod");
+  await p2.click("[data-testid=import-friend]");
+  expectEq(await p2.textContent("#friend-chips .chip.on"), "Tuymurod", "friend saved");
+  await p2.click("#free-days >> text=Wed");
+  const free = await p2.$$eval("#free-list li", (els) => els.map((e) => e.textContent));
+  if (!free.some((t) => /^12:00–13:30 · both free for 1 h 30 min$/.test(t))) throw new Error("free: " + free.join(" | "));
+  await p2.screenshot({ path: path.join(out, "f16-free-time.png"), fullPage: true });
+  await p2.close();
+  await page.click("[data-testid=share-btn]");
+});
+
+await check("Free classrooms: Wednesday 14:00 lists free rooms, not 6-326 (Operating System)", async () => {
+  await tab("courses");
+  await page.click("#free-rooms summary");
+  await page.selectOption("[data-testid=fr-day]", "3");
+  await page.fill("[data-testid=fr-time]", "14:00");
+  await page.dispatchEvent("[data-testid=fr-time]", "change");
+  const rows = await page.$$eval("#fr-list .course-row .t", (els) => els.map((e) => e.textContent));
+  if (rows.length < 5 || rows.some((t) => /^6-326 /.test(t))) throw new Error("rows: " + rows.join(" | "));
+  await page.click("#fr-list .course-row >> nth=0");
+  expectEq(await page.isVisible("[data-testid=tab-campus]"), true, "opens the room on the map");
+});
+
+await check("Board (demo mode): sample posts, category filter, private info refused, new post on this phone", async () => {
+  await tab("board");
+  const st = await page.textContent("[data-testid=bd-status]");
+  if (!/^Demo mode/.test(st)) throw new Error("status: " + st);
+  expectEq(await page.locator("#bd-list .bd-post").count(), 3, "three sample posts");
+  await page.click("#bd-cats >> text=Housing");
+  expectEq(await page.locator("#bd-list .bd-post").count(), 1, "housing filter");
+  await page.click("#bd-cats >> text=All");
+  await page.click("[data-testid=bd-new]");
+  await page.selectOption("[data-testid=bd-cat]", "housing");
+  await page.fill("[data-testid=bd-title]", "Room for rent near the main gate");
+  await page.fill("[data-testid=bd-body]", "Call me on 010-9876-5432 for details");
+  await page.click("[data-testid=bd-submit]");
+  const err = await page.textContent("[data-testid=bd-error]");
+  if (!/phone numbers/.test(err)) throw new Error("error: " + err);
+  await page.fill("[data-testid=bd-body]", "One room in a two-room flat, 5 minutes from the main gate, from January.");
+  await page.fill("[data-testid=bd-contact]", "https://open.kakao.com/o/test");
+  await page.fill("[data-testid=bd-name]", "Test <b>user</b>");
+  await page.click("[data-testid=bd-submit]");
+  expectEq(await page.locator("#bd-list .bd-post").count(), 4, "new post listed");
+  const first = await page.textContent("#bd-list .bd-post >> nth=0");
+  if (!/Room for rent near the main gate/.test(first) || !/Only on this phone/.test(first) || !/Test <b>user<\/b>/.test(first)) throw new Error("post: " + first);
+  expectEq(await page.locator("#bd-list b").count(), 0, "name shown as text, not HTML");
+  await page.screenshot({ path: path.join(out, "f14-board.png"), fullPage: true });
+});
+
+await check("Board (connected): loads posts from the sheet, posts and reports through it", async () => {
+  const fake = { posts: [{ id: "a1", time: new Date().toISOString(), category: "question", title: "Where is the International Center?", body: "Which building and floor?", contact: "", name: "Mina" }], reports: [] };
+  const p2 = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await p2.addInitScript(() => {
+    let b; Object.defineProperty(window, "INHA_BOARD", { configurable: true, get: () => b,
+      set: (v) => { v.url = "https://script.google.com/macros/s/TEST/exec"; b = v; } });
+  });
+  if (offline) await p2.route(/^https?:\/\//, (r) => r.abort());
+  await p2.route(/^https:\/\/script\.google\.com\//, async (r) => {
+    const req = r.request();
+    if (req.method() === "GET") return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, posts: fake.posts }) });
+    const d = JSON.parse(req.postData());
+    if (d.action === "create") {
+      const post = { id: "n" + fake.posts.length, time: new Date().toISOString(), category: d.category, title: d.title, body: d.body, contact: d.contact, name: d.name };
+      fake.posts.unshift(post);
+      return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, post }) });
+    }
+    fake.reports.push(d.id);
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, reports: 1 }) });
+  });
+  await p2.goto(url + "#board");
+  await p2.waitForFunction(() => /^Updated/.test(document.querySelector("[data-testid=bd-status]").textContent));
+  expectEq(await p2.locator("#bd-list .bd-post").count(), 1, "post from the sheet");
+  await p2.click("[data-testid=bd-new]");
+  await p2.selectOption("[data-testid=bd-cat]", "event");
+  await p2.fill("[data-testid=bd-title]", "Board game night");
+  await p2.fill("[data-testid=bd-body]", "Friday 7 pm in the Student Center lounge. Everyone welcome.");
+  await p2.click("[data-testid=bd-submit]");
+  await p2.waitForFunction(() => /^Posted/.test(document.querySelector("[data-testid=bd-status]").textContent));
+  expectEq(fake.posts[0].title, "Board game night", "sent to the sheet");
+  expectEq(await p2.locator("#bd-list .bd-post").count(), 2, "listed");
+  await p2.click("#bd-list .bd-post >> nth=1 >> [data-testid=bd-report]");
+  await p2.waitForTimeout(200);
+  expectEq(fake.reports[0], "a1", "report sent");
+  expectEq(await p2.textContent("#bd-list .bd-post >> nth=1 >> [data-testid=bd-report]"), "Reported", "button updated");
+  await p2.close();
+});
+
+await check("Mobile: no horizontal scroll at 390px width (every tab)", async () => {
+  for (const t of ["campus", "courses", "schedule", "board"]) {
+    await tab(t);
+    const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    if (sw > cw) throw new Error(`${t}: scrollWidth ${sw} > clientWidth ${cw}`);
+  }
 });
 
 await browser.close();

@@ -1,11 +1,37 @@
 /* InhaAssist UI. Depends on window.INHA_BUILDINGS and window.InhaSearch. */
 (function () {
+  // Build number of index.html / styles.css / scripts. If a browser cache hands us an older
+  // styles.css than this script, load the matching one (otherwise new screens show unstyled).
+  var BUILD = "13";
+  (function cssGuard() {
+    try {
+      var have = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
+      if (have === BUILD) return;
+      var link = document.getElementById("app-css");
+      if (link) link.href = "styles.css?v=" + BUILD + "&r=" + Date.now();
+    } catch (e) { /* very old browser: nothing to do */ }
+  })();
   var BUILDINGS = window.INHA_BUILDINGS;
   var S = window.InhaSearch;
   var $ = function (id) { return document.getElementById(id); };
 
   var CAMPUS_CENTER = [37.4507, 126.6545];
   var current = null; // selected building
+  var C = window.InhaCourses, CD = window.INHA_COURSES; // courses (optional: app works without them)
+  var fallbackRoute = null; // route drawn on the offline sketch
+  var fallbackMe = null;    // walker's position on the offline sketch
+
+  // Browser storage for per-phone conveniences (saved places, recent, my classes).
+  // It can be unavailable (private mode, blocked site data), so every access is guarded
+  // and the app works without it.
+  function load(key, fallback) {
+    try { var v = localStorage.getItem("inhaassist." + key); return v ? JSON.parse(v) : fallback; }
+    catch (e) { return fallback; }
+  }
+  function save(key, value) {
+    try { localStorage.setItem("inhaassist." + key, JSON.stringify(value)); } catch (e) {}
+  }
+  function byId(id) { for (var i = 0; i < BUILDINGS.length; i++) if (BUILDINGS[i].id === id) return BUILDINGS[i]; return null; }
   function hasLocation(b) { return b && typeof b.lat === "number" && typeof b.lng === "number"; }
   var PLACED = BUILDINGS.filter(hasLocation); // buildings that can be drawn on the map
   // South-west and north-east corners around all placed buildings (start view).
@@ -91,8 +117,11 @@
       m.on("zoomend", toggleLabels); toggleLabels();
 
       var NORMAL = { radius: 5, fillColor: "#0b4ea2" }, SELECTED = { radius: 9, fillColor: "#d92d20" };
+      var meMarker = null, accCircle = null;
+      var routeLayers = [];
       return {
         kind: "leaflet",
+        refresh: function () { m.invalidateSize(); },
         pin: function (b) {
           // The selected building gets a bigger red dot and a highlighted label (no extra pin,
           // so its English label stays readable).
@@ -111,18 +140,81 @@
           }
           m.setView([b.lat, b.lng], 18);
           el.setAttribute("data-pinned", b.id);
-        }
+        },
+        // Walking route: a white-edged blue line (dashed when it is only the straight
+        // line), a start marker, and a view that fits the whole route.
+        drawRoute: function (route, startIsMe) {
+          this.clearRoute();
+          var style = route.viaPaths ? {} : { dashArray: "8 10" };
+          routeLayers.push(L.polyline(route.points, { color: "#ffffff", weight: 9, opacity: 0.9 }).addTo(m));
+          routeLayers.push(L.polyline(route.points, Object.assign({ color: "#1a73e8", weight: 5, opacity: 1 }, style)).addTo(m));
+          var s0 = route.points[0];
+          routeLayers.push(L.circleMarker(s0, {
+            radius: 8, color: "#ffffff", weight: 3, fillColor: startIsMe ? "#1a73e8" : "#1a7f37", fillOpacity: 1
+          }).addTo(m).bindTooltip(startIsMe ? "You are here" : "Start", { direction: "bottom", offset: [0, 6] }));
+          m.fitBounds(route.points, { padding: [36, 36], maxZoom: 18 });
+          el.setAttribute("data-route", route.viaPaths ? "paths" : "straight");
+          if (startIsMe) el.setAttribute("data-me", "on");
+        },
+        clearRoute: function () {
+          routeLayers.forEach(function (l) { l.remove(); });
+          routeLayers = [];
+          el.removeAttribute("data-route");
+        },
+        // Live walking: the route still to walk, the walker's dot (with heading) and accuracy circle.
+        navUpdate: function (remaining, me, acc, heading, follow) {
+          if (routeLayers.length >= 2) {
+            routeLayers[0].setLatLngs(remaining); routeLayers[1].setLatLngs(remaining);
+            for (var i = 2; i < routeLayers.length; i++) routeLayers[i].remove();
+            routeLayers.length = 2;
+          }
+          if (!meMarker) {
+            meMarker = L.marker(me, {
+              icon: L.divIcon({ className: "me-icon", html: '<div class="me-dot no-heading"><i></i></div>', iconSize: [22, 22], iconAnchor: [11, 11] }),
+              interactive: false, keyboard: false, zIndexOffset: 1000
+            }).addTo(m);
+            accCircle = L.circle(me, { radius: acc || 10, color: "#1a73e8", weight: 1, fillColor: "#1a73e8", fillOpacity: .12, interactive: false }).addTo(m);
+          } else { meMarker.setLatLng(me); accCircle.setLatLng(me); accCircle.setRadius(acc || 10); }
+          var dot = meMarker.getElement && meMarker.getElement() && meMarker.getElement().querySelector(".me-dot");
+          if (dot) {
+            dot.classList.toggle("no-heading", heading == null);
+            if (heading != null) dot.querySelector("i").style.transform = "rotate(" + Math.round(heading) + "deg)";
+          }
+          if (follow) m.setView(me, Math.max(m.getZoom(), 18), { animate: true });
+          el.setAttribute("data-nav", "on");
+        },
+        clearMe: function () {
+          if (meMarker) { meMarker.remove(); accCircle.remove(); meMarker = accCircle = null; }
+          el.removeAttribute("data-nav");
+        },
+        onUserMove: function (fn) { m.on("dragstart", fn); }
       };
     }
 
     // Fallback: plot every building relative to the campus bounding box.
     return {
       kind: "fallback",
+      refresh: function () {},
       pin: function (b) {
         var ok = hasLocation(b);
         drawFallback(el, ok ? b : null);
         el.setAttribute("data-pinned", ok ? b.id : "");
-      }
+      },
+      drawRoute: function (route, startIsMe) {
+        fallbackRoute = route;
+        drawFallback(el, current);
+        el.setAttribute("data-route", route.viaPaths ? "paths" : "straight");
+        if (startIsMe) el.setAttribute("data-me", "on");
+      },
+      clearRoute: function () { fallbackRoute = null; el.removeAttribute("data-route"); },
+      navUpdate: function (remaining, me) {
+        fallbackRoute = { points: remaining, viaPaths: true };
+        fallbackMe = me;
+        drawFallback(el, current);
+        el.setAttribute("data-nav", "on");
+      },
+      clearMe: function () { fallbackMe = null; drawFallback(el, current); el.removeAttribute("data-nav"); },
+      onUserMove: function () {}
     };
   }
 
@@ -137,6 +229,13 @@
     // draw the selected building last so its pin sits on top
     var order = PLACED.filter(function (b) { return !(selected && b.id === selected.id); });
     if (selected && hasLocation(selected)) order.push(selected);
+    // Route line on the sketch (scaled like the dots; may run past the edge for far starts)
+    var routeSvg = "";
+    if (fallbackRoute) {
+      var pts = fallbackRoute.points.map(function (q) { return x(q[1]).toFixed(1) + "," + y(q[0]).toFixed(1); }).join(" ");
+      routeSvg = '<polyline points="' + pts + '" fill="none" stroke="#1a73e8" stroke-width="4" stroke-linecap="round"' +
+        (fallbackRoute.viaPaths ? "" : ' stroke-dasharray="8 8"') + "/>";
+    }
     var dots = order.map(function (b) {
       var sel = selected && b.id === selected.id;
       // With many buildings, only the selected one gets a label so text does not overlap.
@@ -151,9 +250,11 @@
         (sel ? 13 : 11) + '" font-weight="' + (sel ? 700 : 400) + '" fill="#1b2430">' +
         escapeHtml(b.nameEn) + "</text></g>";
     }).join("");
+    var meSvg = fallbackMe ? '<circle data-me="on" cx="' + x(fallbackMe[1]).toFixed(1) + '" cy="' + y(fallbackMe[0]).toFixed(1) +
+      '" r="8" fill="#1a73e8" stroke="#fff" stroke-width="3"/>' : "";
     el.innerHTML = '<svg class="fallback-map" viewBox="0 0 ' + W + " " + H +
       '" role="img" aria-label="Offline campus sketch">' +
-      '<rect width="' + W + '" height="' + H + '" fill="#e8edf2"/>' + dots +
+      '<rect width="' + W + '" height="' + H + '" fill="#e8edf2"/>' + routeSvg + dots + meSvg +
       '<text x="8" y="' + (H - 8) + '" font-size="10" fill="#5b6676">Offline sketch — map tiles unavailable</text></svg>';
   }
 
@@ -161,23 +262,210 @@
   $("search-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var q = $("search-input").value;
-    var result = S.searchBuildings(q, BUILDINGS);
     clearChoices();
+    hideSuggest();
+
+    // A line copied from a timetable ("60주년기념관 302", "2남301") opens the room directly.
+    var line = S.parseScheduleLine(q, BUILDINGS);
+    if (line) { openRoom(line.building, line.room); return; }
+
+    var result = S.searchBuildings(q, BUILDINGS);
+    var cs = C && CD ? C.searchCourses(q, CD, 50) : [];
+    var ps = C && CD ? C.searchProfessors(q, CD, 10) : [];
+    var strongCourse = cs.length && cs[0].score >= 80;
+    var strongProf = ps.length && ps[0].score >= 80;
 
     if (result.status === "empty") {
-      showMessage("Type a building name or code.", false);
-    } else if (result.status === "not-found") {
-      showMessage("Unrecognized building code: “" + q.trim() + "”", true);
-      hideBuilding();
-    } else if (result.status === "multiple") {
+      showMessage("Type a building, course or professor.", false);
+    } else if (result.status === "found" && !result.fuzzy) {
+      selectBuilding(result.matches[0]);
+    } else if (cs.length && cs[0].by === "code") {
+      // Course number: one section opens directly, several sections are listed.
+      var sameCode = cs.filter(function (x) { return x.by === "code"; });
+      if (sameCode.length === 1) showCourse(sameCode[0].course);
+      else listCourses(sameCode.map(function (x) { return x.course; }), sameCode.length + " sections. Choose one:");
+    } else if (strongProf && (!strongCourse || cs[0].by === "professor")) {
+      var top = ps.filter(function (x) { return x.score === ps[0].score; });
+      if (top.length === 1) showProfessor(top[0].name);
+      else listProfessors(top, top.length + " professors match. Choose one:");
+    } else if (strongCourse) {
+      var best = cs.filter(function (x) { return x.score >= 80; });
+      if (best.length === 1) showCourse(best[0].course);
+      else listCourses(best.map(function (x) { return x.course; }), best.length + " courses match. Choose one:");
+    } else if (result.status === "multiple" && !result.fuzzy) {
       showMessage(result.matches.length + " buildings match. Choose one:", false);
       showChoices(result.matches);
-    } else {
+    } else if (result.status === "found") {
       selectBuilding(result.matches[0]);
+      showMessage("Showing " + result.matches[0].nameEn + " (closest match to “" + q.trim() + "”).", false);
+    } else if (result.status === "multiple") {
+      showMessage("Did you mean one of these?", false);
+      showChoices(result.matches);
+    } else if (cs.length || ps.length) {
+      if (cs.length) listCourses(cs.slice(0, 8).map(function (x) { return x.course; }), "Did you mean one of these courses?");
+      else listProfessors(ps, "Did you mean one of these professors?");
+    } else {
+      showMessage("Unrecognized building code: “" + q.trim() + "”", true);
+      hideBuilding();
     }
   });
 
+  // ---------- Suggestions while typing ----------
+  var sugItems = [], sugActive = -1;
+  var input = $("search-input"), sugList = $("suggest");
+
+  // Bold the start of each word of the name that a typed word begins ("lib" -> Jungseok Memorial **Lib**rary).
+  function highlight(name, q) {
+    var n = String(name);
+    var marks = [];
+    String(q).toLowerCase().split(/[\s\-_.,()'"\/·#&]+/).filter(Boolean).forEach(function (w) {
+      var re = /[^\s\-_.,()'"\/·#&]+/g, m;
+      while ((m = re.exec(n))) {
+        var taken = marks.some(function (k) { return k[0] === m.index; });
+        if (!taken && m[0].toLowerCase().indexOf(w) === 0) { marks.push([m.index, m.index + w.length]); break; }
+      }
+    });
+    marks.sort(function (a, b) { return a[0] - b[0]; });
+    var out = "", pos = 0;
+    marks.forEach(function (k) {
+      out += escapeHtml(n.slice(pos, k[0])) + "<mark>" + escapeHtml(n.slice(k[0], k[1])) + "</mark>";
+      pos = k[1];
+    });
+    return out + escapeHtml(n.slice(pos));
+  }
+
+  function renderSuggest() {
+    var q = input.value;
+    sugItems = []; sugActive = -1;
+    if (!q.trim()) { hideSuggest(); return; }
+
+    // A timetable line ("60주년기념관 302") gets its own first suggestion.
+    var line = S.parseScheduleLine(q, BUILDINGS);
+    if (line) sugItems.push({ building: line.building, room: line.room });
+    var blds = S.suggestBuildings(q, BUILDINGS, 6).filter(function (x) { return !line || x.building !== line.building; });
+    var crs = !line && C && CD ? C.searchCourses(q, CD, 4) : [];
+    var prs = !line && C && CD ? C.searchProfessors(q, CD, 3) : [];
+    // Prefer real matches: drop spelling guesses when another group has a real match.
+    var anyReal = blds.some(function (x) { return !x.fuzzy; }) || (crs[0] && crs[0].score >= 60) || (prs[0] && prs[0].score >= 60);
+    if (anyReal) {
+      blds = blds.filter(function (x) { return !x.fuzzy; });
+      crs = crs.filter(function (x) { return x.score >= 60; });
+      prs = prs.filter(function (x) { return x.score >= 60; });
+    }
+    // Course numbers: show courses first; otherwise buildings first.
+    var codeFirst = crs.length && crs[0].by === "code";
+    var groups = [
+      { name: "Places", items: blds.slice(0, codeFirst ? 2 : 5) },
+      { name: "Courses", items: crs.map(function (x) { return { kind: "course", course: x.course, by: x.by }; }) },
+      { name: "Professors", items: prs.map(function (x) { return { kind: "prof", name: x.name, courses: x.courses }; }) }
+    ];
+    if (codeFirst) groups = [groups[1], groups[0], groups[2]];
+    var shown = groups.filter(function (g) { return g.items.length; });
+    groups.forEach(function (g) { g.items.forEach(function (x) { sugItems.push(x); }); });
+    if (!sugItems.length) { hideSuggest(); return; }
+
+    var html = !anyReal ? '<li class="hint" role="presentation">Did you mean…</li>' : "";
+    var idx = 0;
+    if (line) { html += optionHtml(sugItems[0], 0, q); idx = 1; }
+    shown.forEach(function (g) {
+      if (shown.length > 1 || g.name !== "Places") html += '<li class="group" role="presentation">' + g.name + "</li>";
+      g.items.forEach(function (x) { html += optionHtml(x, idx, q); idx++; });
+    });
+    sugList.innerHTML = html;
+    sugList.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  }
+
+  function optionHtml(x, i, q) {
+    if (x.kind === "course") {
+      var c = x.course, when = courseWhen(c);
+      return '<li id="sug-' + i + '" class="opt course" role="option" aria-selected="false" data-i="' + i + '">' +
+        '<span class="no">📘</span><span class="txt"><span class="en">' + highlight(c.title, q) + '</span>' +
+        '<span class="sub">' + escapeHtml(c.id) + " · " + escapeHtml(c.professors.join(", ")) + (when ? " · " + escapeHtml(when) : "") + "</span></span></li>";
+    }
+    if (x.kind === "prof") {
+      return '<li id="sug-' + i + '" class="opt prof" role="option" aria-selected="false" data-i="' + i + '">' +
+        '<span class="no">👤</span><span class="txt"><span class="en">' + highlight(x.name, q) + '</span>' +
+        '<span class="sub">Professor · ' + x.courses.length + " course" + (x.courses.length > 1 ? "s" : "") + "</span></span></li>";
+    }
+    var html = "";
+    (function (x, i) {
+      var b = x.building;
+      var en = x.room ? "Room " + escapeHtml(x.room) + " · " + escapeHtml(b.nameEn) : highlight(b.nameEn, q);
+      var sub = escapeHtml(b.nameKo);
+      if (x.room) {
+        var f = S.findRoom(b, x.room), fl = S.floorFromRoom(x.room);
+        sub = f ? "Floor " + f.floor + " · " + escapeHtml(f.room.nameEn) : fl !== null ? "Usually floor " + fl : sub;
+      } else if (x.matchedName && x.matchedName !== b.nameEn && x.matchedName !== b.shortEn &&
+                 x.matchedName !== b.nameKo && x.matchedName !== b.id) {
+        sub += " · “" + escapeHtml(x.matchedName) + "”";
+      }
+      html += '<li id="sug-' + i + '" class="opt' + (x.room ? " room" : "") + '" role="option" aria-selected="false" data-i="' + i + '">' +
+        '<span class="no">' + (x.room ? "🚪" : escapeHtml(b.mapNo || "·")) + "</span>" +
+        '<span class="txt"><span class="en">' + en + '</span><span class="sub">' + sub + "</span></span></li>";
+    })(x, i);
+    return html;
+  }
+
+  function hideSuggest() {
+    sugList.hidden = true; sugList.innerHTML = ""; sugItems = []; sugActive = -1;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+
+  function setActive(i) {
+    var opts = sugList.querySelectorAll(".opt");
+    if (!opts.length) return;
+    sugActive = (i + opts.length) % opts.length;
+    for (var k = 0; k < opts.length; k++) {
+      opts[k].classList.toggle("active", k === sugActive);
+      opts[k].setAttribute("aria-selected", k === sugActive ? "true" : "false");
+    }
+    input.setAttribute("aria-activedescendant", "sug-" + sugActive);
+    if (opts[sugActive].scrollIntoView) opts[sugActive].scrollIntoView({ block: "nearest" });
+  }
+
+  function chooseSuggestion(i) {
+    var x = sugItems[i];
+    if (!x) return;
+    hideSuggest(); clearChoices();
+    if (x.kind === "course") { input.value = x.course.title; showCourse(x.course); }
+    else if (x.kind === "prof") { input.value = x.name; showProfessor(x.name); }
+    else if (x.room) { input.value = x.building.nameKo.replace(/\s*\(.*\)$/, "") + " " + x.room; openRoom(x.building, x.room); }
+    else { input.value = x.building.nameEn; selectBuilding(x.building); }
+    input.blur();
+  }
+
+  input.addEventListener("input", function () { clearTimeout(blurTimer); renderSuggest(); });
+  input.addEventListener("focus", function () { if (input.value.trim()) renderSuggest(); });
+  input.addEventListener("keydown", function (e) {
+    if (sugList.hidden) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive(sugActive + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive(sugActive - 1); }
+    else if (e.key === "Enter" && sugActive >= 0) { e.preventDefault(); chooseSuggestion(sugActive); }
+    else if (e.key === "Escape") { hideSuggest(); }
+  });
+  // mousedown (not click) so the choice happens before the input loses focus
+  sugList.addEventListener("mousedown", function (e) {
+    var li = e.target.closest ? e.target.closest(".opt") : null;
+    if (!li) return;
+    e.preventDefault();
+    chooseSuggestion(parseInt(li.getAttribute("data-i"), 10));
+  });
+  // Close shortly after leaving the box, unless the user is back in it by then.
+  var blurTimer = null;
+  input.addEventListener("blur", function () {
+    clearTimeout(blurTimer);
+    blurTimer = setTimeout(function () { if (document.activeElement !== input) hideSuggest(); }, 150);
+  });
+
+  // The room the student is heading for ({ bid, room }), so arriving at the building can show it.
+  var roomGoal = null;
+
   function selectBuilding(b) {
+    setTab("campus");
+    if (roomGoal && roomGoal.bid !== b.id) roomGoal = null;
+    if (nav && b !== current) stopWalk();
     current = b;
     clearChoices();
     showMessage(hasLocation(b)
@@ -192,8 +480,9 @@
       missing: "Map position not added yet.",
       approximate: "Pin position is approximate (not yet checked on campus).",
       map: "Pin placed from map imagery (not yet checked on campus).",
-      verified: ""
+      verified: "Position checked on campus."
     }[b.coordStatus] || "";
+    $("coord-note").className = "note" + (b.coordStatus === "verified" ? " ok" : "");
 
     // M2 open rule, decided: show a DISABLED button with a reason rather than hiding it,
     // so the user knows the feature exists but data is missing for this building.
@@ -206,6 +495,46 @@
       btn.textContent = "Data unavailable for this building";
     }
     $("directory").hidden = true;
+    setupInside(b);
+
+    // Walking directions
+    var links = S.directionsLinks(b);
+    var canRoute = hasLocation(b);
+    $("go-kakao").href = links.kakao; $("go-google").href = links.google;
+    document.querySelector(".directions").hidden = !canRoute;
+    fillRouteFrom(b);
+    map.clearRoute();
+    setRouteInfo("", false);
+    $("route-steps").hidden = true;
+
+    // Saved / recent
+    updateStar();
+    recent = S.addRecent(recent, b.id, 5); save("recent", recent);
+    renderQuick();
+  }
+
+  // Open a building and go straight to a room from a timetable line.
+  function openRoom(b, room) {
+    selectBuilding(b);
+    roomGoal = { bid: b.id, room: room };
+    var found = S.findRoom(b, room);
+    var floor = S.floorFromRoom(room);
+    var floorText = floor === null ? "" : (String(floor).charAt(0) === "B" ? "basement " + floor : "Floor " + floor);
+    var inside = IN && ID ? IN.locate(ID, b.id, room) : null;
+    if (found) {
+      openDirectory(room);
+      var nm = found.room.nameEn && !/^Room\b/.test(found.room.nameEn) ? " (" + found.room.nameEn + ")" : "";
+      showMessage("Room " + found.room.number + " is on Floor " + found.floor + " of " + b.nameEn + nm + "." +
+        (inside ? " The floor map below shows the way from the stairs." : ""), false);
+      if (inside) openIndoor(b, inside);
+    } else if (S.hasDirectory(b)) {
+      openDirectory("");
+      showMessage("Room " + room + " is not in our list for " + b.nameEn + " yet." +
+        (floorText ? " Room numbers usually start with the floor, so look on " + floorText + "." : ""), false);
+    } else {
+      showMessage(b.nameEn + ": we have no floor list yet." +
+        (floorText ? " Room " + room + " is usually on " + floorText + " (the first digits are the floor)." : ""), false);
+    }
   }
 
   onMapSelect = function (b) { $("search-input").value = b.nameEn; selectBuilding(b); };
@@ -214,17 +543,21 @@
     current = null;
     $("building-card").hidden = true;
     $("directory").hidden = true;
+    $("indoor").hidden = true;
   }
 
   // ---------- S2: floor directory ----------
-  $("view-directory").addEventListener("click", function () {
+  $("view-directory").addEventListener("click", function () { openDirectory(""); });
+
+  function openDirectory(filter, stay) {
     if (!current || !S.hasDirectory(current)) return;
     $("directory").hidden = false;
-    $("room-filter").value = "";
+    $("room-filter").value = filter || "";
     $("data-badge").textContent = { sample: "Sample data", partial: "Partial list" }[current.dataStatus] || "";
     renderDirectory();
-    $("directory").scrollIntoView({ behavior: "smooth", block: "start" });
-  });
+    var d = $("directory");
+    if (!stay && d.scrollIntoView) d.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   $("room-filter").addEventListener("input", renderDirectory);
 
@@ -235,14 +568,1736 @@
     list.innerHTML = floors.map(function (f) {
       return '<li data-floor="' + f.floor + '"><h3>Floor ' + f.floor + "</h3><ul>" +
         f.rooms.map(function (r) {
+          var mapped = insideRoom(current, f.floor, r.number);
           return '<li data-room="' + escapeHtml(r.number) + '"><span class="room-no">' +
-            escapeHtml(r.number) + "</span><span>" + escapeHtml(r.nameEn) +
-            ' <span class="room-ko">' + escapeHtml(r.nameKo) + "</span></span></li>";
+            escapeHtml(r.number) + "</span><span class=\"room-name\">" + escapeHtml(r.nameEn) +
+            ' <span class="room-ko">' + escapeHtml(r.nameKo) + "</span></span>" +
+            (mapped ? '<button type="button" class="mini" data-inside-floor="' + f.floor + '" data-inside-room="' +
+              escapeHtml(r.number) + '" aria-label="Show room ' + escapeHtml(r.number) + ' on the floor map">Map</button>' : "") +
+            "</li>";
         }).join("") + "</ul></li>";
     }).join("");
     var empty = $("dir-empty");
     empty.hidden = floors.length > 0;
     empty.textContent = floors.length ? "" : "No room matches “" + q.trim() + "” in this building.";
+  }
+
+  $("floor-list").addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("[data-inside-room]") : null;
+    if (!t || !current) return;
+    var loc = IN.locate(ID, current.id, t.getAttribute("data-inside-room"), Number(t.getAttribute("data-inside-floor")));
+    if (loc) openIndoor(current, loc);
+  });
+
+  // ---------- Directions inside: the floor's escape-plan sign with the way drawn on it ----------
+  var IN = window.INDOOR_NAV, ID = window.INDOOR;
+  var indoor = { b: null, loc: null, zoom: 1, start: null, picked: false, floor: null };
+  var SVGNS = "http://www.w3.org/2000/svg";
+  var EXIT_ICON = { stairs: "🪜", lift: "🛗", entrance: "🚪", door: "🚪", sign: "📍" };
+
+  function insideRoom(b, floor, number) {
+    if (!IN || !ID || !b) return false;
+    var e = ID.buildings[b.id] && ID.buildings[b.id][floor];
+    return !!(e && e.rooms[String(number).toUpperCase()]);
+  }
+
+  function naturalSort(a, b) {
+    var na = parseInt(a, 10), nb = parseInt(b, 10);
+    if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+
+  function setupInside(b) {
+    $("indoor").hidden = true;
+    var floors = IN && ID ? IN.floorsOf(ID, b.id) : [];
+    $("inside").hidden = !floors.length;
+    if (!floors.length) return;
+    $("inside-room").value = "";
+    $("inside-msg").textContent = "Pick a floor and a room, or type the room number. " +
+      "Maps: the escape-plan signs on floors " + floors[0] + "–" + floors[floors.length - 1] + ".";
+    $("inside-floors").innerHTML = '<span class="chip-label">Floor</span><span>' + floors.map(function (f) {
+      return '<button type="button" class="chip" data-floor="' + f + '" aria-pressed="false">' + f + "F</button>";
+    }).join("") + "</span>";
+    pickInsideFloor(floors[0]);
+  }
+
+  function pickInsideFloor(f) {
+    indoor.floor = f;
+    Array.prototype.forEach.call($("inside-floors").querySelectorAll("[data-floor]"), function (c) {
+      var on = Number(c.getAttribute("data-floor")) === f;
+      c.className = "chip" + (on ? " on" : ""); c.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    var e = ID.buildings[current.id][f];
+    var names = {};
+    (current.floors || []).forEach(function (fl) {
+      if (fl.floor === f) fl.rooms.forEach(function (r) { names[r.number] = r.nameEn; });
+    });
+    $("inside-rooms").innerHTML = Object.keys(e.rooms).sort(naturalSort).map(function (n) {
+      var nm = names[n] && !/^Room\b/.test(names[n]) ? names[n] : "";
+      return '<button type="button" class="room-chip" data-room="' + escapeHtml(n) + '"' +
+        (nm ? ' title="' + escapeHtml(nm) + '"' : "") + ">" + escapeHtml(n) + "</button>";
+    }).join("");
+  }
+
+  $("inside-floors").addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("[data-floor]") : null;
+    if (t) pickInsideFloor(Number(t.getAttribute("data-floor")));
+  });
+  $("inside-rooms").addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("[data-room]") : null;
+    if (!t || !current) return;
+    var loc = IN.locate(ID, current.id, t.getAttribute("data-room"), indoor.floor);
+    if (loc) openIndoor(current, loc);
+  });
+  $("inside-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!current) return;
+    var raw = $("inside-room").value.trim();
+    if (!raw) { $("inside-msg").textContent = "Type a room number, for example 326."; return; }
+    var loc = IN.locate(ID, current.id, raw);
+    if (loc) { openIndoor(current, loc); return; }
+    var num = IN.cleanRoom(raw);
+    var missing = IN.floorsOf(ID, current.id).some(function (f) {
+      var m = ID.buildings[current.id][f].missing; return m && m.indexOf(num) >= 0;
+    });
+    $("inside-msg").textContent = missing
+      ? "Room " + num + " is in this building, but it is not readable on our photo of the floor's sign."
+      : "Room " + num + " is not on our floor maps of " + (current.shortEn || current.nameEn) + ". Check the number, or pick it from the list.";
+  });
+
+  function openIndoor(b, loc, stay) {
+    indoor.b = b; indoor.loc = loc; indoor.picked = false;
+    roomGoal = { bid: b.id, room: loc.room };
+    var map = loc.map;
+    $("indoor").hidden = false;
+    $("indoor-kicker").textContent = (b.shortEn || b.nameEn) + " · Floor " + loc.floor;
+    $("indoor-title").textContent = "Room " + loc.room + roomName(b, loc);
+    var sel = $("indoor-from");
+    sel.innerHTML = IN.startChoices(map).map(function (x) {
+      return '<option value="' + escapeHtml(x.id) + '">' + (EXIT_ICON[x.kind] || "") + " " + escapeHtml(x.label) + "</option>";
+    }).join("");
+    var best = IN.bestStart(map, loc.point, routeOpts());
+    indoor.start = best ? best.exit.id : (map.exits[0] && map.exits[0].id);
+    sel.value = indoor.start;
+    var warn = [];
+    if (best && best.liftMissing) warn.push("No lift is marked on this floor's sign, so the route starts at the nearest stairs.");
+    if (loc.approx) warn.push(loc.approx);
+    $("indoor-warn").textContent = warn.join(" ");
+    $("indoor-warn").hidden = !warn.length;
+    $("indoor-credit").textContent = "Map: the team's photo of the escape-plan sign (" + map.sign + "). " +
+      "The line follows the corridors on the sign; distances are rough. Tap other stairs on the map to start from there.";
+    var img = $("indoor-img");
+    img.alt = "Floor plan of " + (b.shortEn || b.nameEn) + ", floor " + loc.floor;
+    var canvas = $("indoor-canvas");
+    canvas.style.aspectRatio = map.w + " / " + map.h;
+    indoor.zoom = null; // fit the route
+    if (img.getAttribute("src") !== map.img) img.src = map.img;
+    drawIndoor();
+    if (!stay) scrollToEl($("indoor"));
+  }
+
+  function roomName(b, loc) {
+    var f = (b.floors || []).filter(function (x) { return x.floor === loc.floor; })[0];
+    var r = f && f.rooms.filter(function (x) { return x.number === loc.room; })[0];
+    return r && r.nameEn && !/^Room\b/.test(r.nameEn) ? " · " + r.nameEn : "";
+  }
+
+  function el(name, attrs, parent) {
+    var n = document.createElementNS(SVGNS, name);
+    Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+
+  function routeBox(r) {
+    var xs = r.points.map(function (p) { return p[0]; }).concat([r.target[0]]);
+    var ys = r.points.map(function (p) { return p[1]; }).concat([r.target[1]]);
+    return { x0: Math.min.apply(null, xs), x1: Math.max.apply(null, xs), y0: Math.min.apply(null, ys), y1: Math.max.apply(null, ys) };
+  }
+
+  // Zoom so the whole route (start to room) fills the view, between "whole floor" and 3x.
+  function fitZoom(r) {
+    var map = indoor.loc.map, vw = $("indoor-view").clientWidth || 320;
+    var maxH = Math.min((window.innerHeight || 700) * 0.62, 520);
+    var bx = routeBox(r), pad = Math.max(map.w, map.h) * 0.07;
+    var zw = map.w / (bx.x1 - bx.x0 + 2 * pad);
+    var zh = maxH * map.w / (vw * (bx.y1 - bx.y0 + 2 * pad));
+    return Math.max(1, Math.min(3, zw, zh));
+  }
+
+  function drawIndoor() {
+    var loc = indoor.loc, map = loc.map;
+    var r = IN.route(map, indoor.start, loc.point);
+    indoor.route = r;
+    if (indoor.zoom === null) indoor.zoom = r ? fitZoom(r) : 1;
+    var svg = $("indoor-svg");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    svg.setAttribute("viewBox", "0 0 " + map.w + " " + map.h);
+    svg.setAttribute("style", "position:absolute;left:0;top:0;width:100%;height:100%");
+    $("indoor-img").setAttribute("style", "display:block;width:100%;height:auto");
+    var u = Math.max(map.w, map.h) / 150;
+    var canvas = $("indoor-canvas");
+    canvas.style.position = "relative";
+    canvas.style.width = (indoor.zoom * 100) + "%";
+
+    // Other places to start from (tap to use)
+    map.exits.forEach(function (x) {
+      if (r && x.id === r.exit.id) return;
+      var g = el("g", { "class": "ex ex-" + x.kind, "data-exit": x.id, role: "button", tabindex: "0" }, svg);
+      el("title", {}, g).textContent = "Start from: " + x.label;
+      el("circle", { cx: x.at[0], cy: x.at[1], r: u * 1.6, fill: "#fff", stroke: x.kind === "sign" ? "#6b7280" : "#0b4ea2",
+        "stroke-width": 2.5, "vector-effect": "non-scaling-stroke" }, g);
+    });
+    var steps = $("indoor-steps");
+    steps.innerHTML = "";
+    if (!r) {
+      steps.innerHTML = "<li>No corridor on this sign connects that start to the room. Pick another start.</li>";
+      return;
+    }
+    var pts = r.points.map(function (p) { return p[0] + "," + p[1]; }).join(" ");
+    var line = { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" };
+    el("polyline", Object.assign({ points: pts, "class": "rt-casing", stroke: "#fff", "stroke-width": 9 }, line), svg);
+    el("polyline", Object.assign({ points: pts, "class": "rt-line", stroke: "#0b4ea2", "stroke-width": 5 }, line), svg);
+    el("polyline", Object.assign({ points: pts, "class": "rt-flow", stroke: "#9cc3ff", "stroke-width": 2.5, "stroke-dasharray": "2 12" }, line), svg);
+    el("line", Object.assign({ x1: r.door[0], y1: r.door[1], x2: r.target[0], y2: r.target[1], "class": "rt-last",
+      stroke: "#d92d20", "stroke-width": 3, "stroke-dasharray": "5 5" }, line), svg);
+    var dot = { stroke: "#fff", "stroke-width": 3, "vector-effect": "non-scaling-stroke" };
+    // Start
+    var s = el("g", { "class": "mk-start" }, svg);
+    el("circle", Object.assign({ cx: r.exit.at[0], cy: r.exit.at[1], r: u * 2.2, fill: "#0b4ea2" }, dot), s);
+    // Room: pulsing ring, pin, number
+    var t = el("g", { "class": "mk-room" }, svg);
+    el("circle", { cx: r.target[0], cy: r.target[1], r: u * 3.2, "class": "pulse", fill: "rgba(217,45,32,.18)", stroke: "#d92d20", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }, t);
+    el("circle", Object.assign({ cx: r.target[0], cy: r.target[1], r: u * 1.7, fill: "#d92d20" }, dot), t);
+    var label = el("text", { x: r.target[0], y: r.target[1] - u * 3.1, "font-size": u * 3.4, "text-anchor": "middle",
+      fill: "#d92d20", "font-weight": 800, stroke: "#fff", "stroke-width": 4, "paint-order": "stroke", "vector-effect": "non-scaling-stroke" }, t);
+    label.textContent = loc.room;
+
+    IN.steps(map, r, { floor: loc.floor, label: "Room " + loc.room }).forEach(function (line) {
+      var li = document.createElement("li"); li.textContent = line; steps.appendChild(li);
+    });
+    centerOn(r);
+  }
+
+  function centerOn(r) {
+    var view = $("indoor-view"), map = indoor.loc.map;
+    var go = function () {
+      var k = $("indoor-canvas").clientWidth / map.w;
+      if (!k || !r) return;
+      var bx = routeBox(r);
+      view.scrollLeft = Math.max(0, (bx.x0 + bx.x1) / 2 * k - view.clientWidth / 2);
+      view.scrollTop = Math.max(0, (bx.y0 + bx.y1) / 2 * k - view.clientHeight / 2);
+    };
+    go();
+    if (window.requestAnimationFrame) requestAnimationFrame(go);
+  }
+  $("indoor-img").addEventListener("load", function () { if (indoor.route && !$("indoor").hidden) centerOn(indoor.route); });
+
+  $("indoor-from").addEventListener("change", function () {
+    indoor.start = this.value; indoor.picked = true; indoor.zoom = null; drawIndoor();
+  });
+  $("indoor-svg").addEventListener("click", function (e) {
+    var g = e.target.closest ? e.target.closest("[data-exit]") : null;
+    if (!g) return;
+    indoor.start = g.getAttribute("data-exit"); indoor.picked = true; indoor.zoom = null;
+    $("indoor-from").value = indoor.start;
+    drawIndoor();
+  });
+  function zoomBy(f) {
+    if (!indoor.loc) return;
+    var view = $("indoor-view"), c = $("indoor-canvas");
+    // keep the middle of the view in the middle while zooming
+    var mx = (view.scrollLeft + view.clientWidth / 2) / (c.clientWidth || 1);
+    var my = (view.scrollTop + view.clientHeight / 2) / (c.clientHeight || 1);
+    indoor.zoom = Math.max(1, Math.min(5, (indoor.zoom || 1) * f));
+    c.style.width = (indoor.zoom * 100) + "%";
+    view.scrollLeft = Math.max(0, mx * c.clientWidth - view.clientWidth / 2);
+    view.scrollTop = Math.max(0, my * c.clientHeight - view.clientHeight / 2);
+  }
+  $("indoor-zoom-in").addEventListener("click", function () { zoomBy(1.5); });
+  $("indoor-zoom-out").addEventListener("click", function () { zoomBy(1 / 1.5); });
+  $("indoor-fit").addEventListener("click", function () {
+    if (!indoor.loc) return;
+    indoor.zoom = 1; $("indoor-canvas").style.width = "100%";
+    $("indoor-view").scrollLeft = 0; $("indoor-view").scrollTop = 0;
+  });
+  $("indoor-close").addEventListener("click", function () { $("indoor").hidden = true; });
+
+  // ---------- Courses and professors ----------
+  function courseWhen(c) {
+    if (!C) return "";
+    var t = C.parseTime(c.time, CD);
+    if (t.online) return "Online";
+    return t.blocks.map(function (b) { return C.DAY_NAMES[b.dayIdx] + " " + b.start; }).join(", ");
+  }
+
+  function hideCourseCards() { $("course-card").hidden = true; $("prof-card").hidden = true; }
+
+  function scrollToEl(el) { if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+
+  function showCourse(c) {
+    clearChoices(); hideSuggest();
+    setTab("courses");
+    $("prof-card").hidden = true;
+    var t = C.parseTime(c.time, CD);
+    $("course-code").textContent = c.id + " · " + c.majors.map(function (m) { return m; }).join(" / ");
+    $("course-title").textContent = c.title;
+    $("course-meta").textContent = c.credits + " credit" + (c.credits > 1 ? "s" : "") + " · " + c.type +
+      " · " + (c.year === "ALL" ? "all years" : "Year " + c.year);
+    var profs = $("course-profs");
+    profs.innerHTML = "";
+    profs.appendChild(document.createTextNode(c.professors.length > 1 ? "Professors: " : "Professor: "));
+    c.professors.forEach(function (p, i) {
+      if (i) profs.appendChild(document.createTextNode(" & "));
+      var a = document.createElement("button");
+      a.type = "button"; a.className = "link-btn"; a.textContent = p;
+      a.addEventListener("click", function () { showProfessor(p); });
+      profs.appendChild(a);
+    });
+    var ul = $("course-slots");
+    ul.innerHTML = "";
+    if (t.online) {
+      var li = document.createElement("li");
+      li.textContent = "Online class (" + c.time + "): no classroom.";
+      ul.appendChild(li);
+    }
+    t.blocks.forEach(function (b) {
+      var bld = byId(b.buildingId);
+      var li = document.createElement("li");
+      var txt = document.createElement("span");
+      var when = document.createElement("span"); when.className = "when"; when.textContent = C.formatBlock(b);
+      var where = document.createElement("span"); where.className = "where";
+      where.textContent = (b.label || (bld ? (bld.shortEn || bld.nameEn) : b.roomCode)) + (b.wing ? " · " + b.wing : "") +
+        " · Room " + b.room + " (" + b.roomCode + ")";
+      txt.appendChild(when); txt.appendChild(document.createElement("br")); txt.appendChild(where);
+      li.appendChild(txt);
+      if (bld) {
+        var go = document.createElement("button");
+        go.type = "button"; go.className = "go"; go.textContent = "Show room";
+        go.addEventListener("click", function () {
+          $("search-input").value = b.roomCode;
+          openRoom(bld, b.room, true);
+          scrollToEl($("map-wrap"));
+        });
+        li.appendChild(go);
+      }
+      ul.appendChild(li);
+    });
+    var add = $("course-add");
+    add.hidden = t.online;
+    clashConfirmed = null;
+    add.onclick = function () {
+      var fresh = C.toClasses(c, CD).filter(function (e) {
+        return !classes.some(function (k) { return k.courseId === c.id && k.day === e.day && k.start === e.start; });
+      });
+      var w = clashWarning(fresh);
+      if (w) {
+        $("course-note").textContent = w + " Tap “Add anyway” if you still want it.";
+        $("course-note").className = "note-small warn";
+        add.textContent = "Add anyway";
+        return;
+      }
+      $("course-note").className = "note-small";
+      addCourseToClasses(c);
+    };
+    $("course-note").className = "note-small";
+    updateAddButton(c);
+    $("course-note").textContent = t.online ? "" : "Period 1 starts at 9:00; each period is 30 minutes.";
+    $("course-card").hidden = false;
+    scrollToEl($("course-card"));
+  }
+
+  // ---------- Clash check: a new class that overlaps one already in My classes ----------
+  var TT = window.InhaTimetable, clashConfirmed = null;
+  function clashText(list) {
+    var seen = {};
+    return list.map(function (x) { return x.existing; }).filter(function (e) {
+      if (seen[e.id]) return false; seen[e.id] = true; return true;
+    }).map(function (e) { return e.name + " (" + DAYS[e.day] + " " + e.start + "–" + e.end + ")"; }).join(", ");
+  }
+  // First try: returns the warning text and remembers it; second try with the same classes: null (go ahead).
+  function clashWarning(newOnes) {
+    var found = TT ? TT.clashes(classes, newOnes) : [];
+    if (!found.length) { clashConfirmed = null; return null; }
+    var key = JSON.stringify(newOnes.map(function (n) { return [n.day, n.start, n.end, n.name]; }));
+    if (clashConfirmed === key) { clashConfirmed = null; return null; }
+    clashConfirmed = key;
+    return "Time clash with " + clashText(found) + ".";
+  }
+
+  function inClasses(c) {
+    var entries = C.toClasses(c, CD);
+    return entries.length && entries.every(function (e) {
+      return classes.some(function (k) { return k.courseId === c.id && k.day === e.day && k.start === e.start; });
+    });
+  }
+
+  function updateAddButton(c) {
+    var add = $("course-add"), on = inClasses(c);
+    add.textContent = on ? "✓ In My classes" : "＋ Add to My classes";
+    add.disabled = !!on;
+  }
+
+  function addCourseToClasses(c) {
+    var added = 0;
+    C.toClasses(c, CD).forEach(function (e) {
+      var exists = classes.some(function (k) { return k.courseId === c.id && k.day === e.day && k.start === e.start; });
+      if (!exists) { e.id = Date.now() + added; classes.push(e); added++; }
+    });
+    save("classes", classes);
+    renderClasses();
+    updateAddButton(c);
+    if (!$("course-card").hidden) {
+      $("course-note").textContent = added ? "Added to your Schedule (" + added + " time" + (added > 1 ? "s" : "") + " a week)." : "Already in your Schedule.";
+    }
+    return added;
+  }
+
+  function showProfessor(name) {
+    clearChoices(); hideSuggest();
+    var p = C.professorsOf(CD).filter(function (x) { return x.name === name; })[0];
+    if (!p) return;
+    setTab("courses");
+    $("course-card").hidden = true;
+    $("prof-name").textContent = p.name;
+    var places = {};
+    p.courses.forEach(function (c) {
+      C.parseTime(c.time, CD).blocks.forEach(function (b) {
+        var bld = byId(b.buildingId);
+        if (bld) places[bld.id] = b.label || bld.shortEn || bld.nameEn;
+      });
+    });
+    var names = Object.keys(places).map(function (k) { return places[k]; });
+    $("prof-where").textContent = p.courses.length + " course" + (p.courses.length > 1 ? "s" : "") + " this semester" +
+      (names.length ? " · teaches in " + names.join(", ") : "");
+    var ul = $("prof-courses");
+    ul.innerHTML = "";
+    p.courses.forEach(function (c) { ul.appendChild(courseRow(c)); });
+    $("prof-card").hidden = false;
+    scrollToEl($("prof-card"));
+  }
+
+  function courseRow(c) {
+    var li = document.createElement("li");
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "course-row";
+    var t = document.createElement("span"); t.className = "t"; t.textContent = c.title;
+    var d = document.createElement("span"); d.className = "d";
+    d.textContent = c.id + " · " + c.professors.join(", ") + " · " + courseWhen(c);
+    b.appendChild(t); b.appendChild(d);
+    b.addEventListener("click", function () { showCourse(c); });
+    li.appendChild(b);
+    return li;
+  }
+
+  function listCourses(list, msg) {
+    showMessage(msg, false);
+    showItems(list.map(function (c) {
+      return { label: c.title, sub: c.id + " · " + c.professors.join(", ") + " · " + courseWhen(c),
+               onClick: function () { $("search-input").value = c.title; showCourse(c); } };
+    }));
+  }
+
+  function listProfessors(list, msg) {
+    showMessage(msg, false);
+    showItems(list.map(function (p) {
+      return { label: p.name, sub: "Professor · " + p.courses.length + " course" + (p.courses.length > 1 ? "s" : ""),
+               onClick: function () { $("search-input").value = p.name; showProfessor(p.name); } };
+    }));
+  }
+
+  // Course list panel (by major and year)
+  var cfYear = "";
+  function renderCourseList() {
+    if (!C || !CD) { $("tabbtn-courses").hidden = true; return; }
+    var ul = $("course-list");
+    ul.innerHTML = "";
+    var list = C.coursesFor(CD, $("cf-major").value, cfYear);
+    var lastYear = null;
+    list.forEach(function (c) {
+      if (c.year !== lastYear) {
+        var h = document.createElement("li");
+        h.className = "group-head"; h.setAttribute("role", "presentation");
+        h.textContent = c.year === "ALL" ? "All years" : "Year " + c.year;
+        ul.appendChild(h);
+        lastYear = c.year;
+      }
+      ul.appendChild(courseRow(c));
+    });
+  }
+  $("cf-major").addEventListener("change", function () { save("major", $("cf-major").value); renderCourseList(); });
+  $("cf-years").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("button") : null;
+    if (!b) return;
+    cfYear = b.getAttribute("data-year");
+    Array.prototype.forEach.call($("cf-years").querySelectorAll("button"), function (x) { x.classList.toggle("on", x === b); });
+    renderCourseList();
+  });
+
+  // ---------- Walking directions: my location ----------
+  var lastRoute = null;
+  // "Avoid stairs" (remembered on this phone): step-free ways for wheelchairs, luggage, bikes.
+  function routeOpts() { return { avoidSteps: $("avoid-stairs").checked }; }
+  $("avoid-stairs").checked = load("avoidStairs", false) === true;
+  $("avoid-stairs").addEventListener("change", function () {
+    save("avoidStairs", $("avoid-stairs").checked);
+    if (indoor.loc && !$("indoor").hidden && !indoor.picked) openIndoor(indoor.b, indoor.loc);
+    if (lastRoute && !$("route-info").hidden && !nav) $("show-route").click();
+  });
+  function setRouteInfo(text, isError, ok) {
+    var r = $("route-info");
+    r.textContent = text;
+    r.className = "route-info" + (isError ? " error" : ok ? " ok" : "");
+    if (!text || isError) { $("route-steps").hidden = true; $("walk-actions").hidden = true; }
+  }
+
+  // "From" list: my location, then every other place by map number.
+  function fillRouteFrom(dest) {
+    var sel = $("route-from"), keep = sel.value || "me";
+    sel.innerHTML = "";
+    var me = document.createElement("option"); me.value = "me"; me.textContent = "📍 My location"; sel.appendChild(me);
+    BUILDINGS.filter(function (b) { return hasLocation(b) && b !== dest; })
+      .sort(function (a, z) { return (a.mapNo || 99) - (z.mapNo || 99); })
+      .forEach(function (b) {
+        var o = document.createElement("option");
+        o.value = b.id; o.textContent = (b.mapNo ? b.mapNo + " · " : "") + (b.shortEn || b.nameEn);
+        sel.appendChild(o);
+      });
+    sel.value = byId(keep) && keep !== dest.id ? keep : "me";
+  }
+
+  var DIR_WORDS = { "north": "north", "north-east": "north-east", "east": "east", "south-east": "south-east",
+                    "south": "south", "south-west": "south-west", "west": "west", "north-west": "north-west" };
+
+  function showRoute(from, dest, startIsMe, startName) {
+    var R = window.InhaRoute;
+    var P = window.INHA_PATHS || { nodes: [], edges: [] };
+    var route = R.routeBetween(from, dest, P, routeOpts());
+    lastRoute = route;
+    map.drawRoute(route, startIsMe);
+    $("walk-actions").hidden = false;
+    var mins = S.walkingMinutes(route.meters);
+    var hasPaths = !!((P.pts && P.pts.length) || (P.nodes && P.nodes.length));
+    if (route.viaPaths) {
+      var stairs = route.avoidSteps
+        ? (route.stairs ? " No step-free way was found: this route has stairs." : " No stairs on this route.")
+        : (route.stairs ? " Includes stairs." : "");
+      setRouteInfo(S.formatDistance(route.meters) + " · about " + mins + " min walk along walkways and streets." + stairs, false, true);
+    } else if (route.short) {
+      setRouteInfo("About " + S.formatDistance(route.meters) + " · " + mins + " min. It is close: walk straight across " +
+        "(no mapped walkway joins these two places).", false, true);
+    } else {
+      setRouteInfo("About " + S.formatDistance(route.meters) + " · " + mins + " min (straight line). " +
+        (hasPaths ? "No mapped walkway reaches this start point, so follow the paths you see."
+                  : "Walkways have not been added to the app yet, so follow the paths you see."), false, true);
+    }
+    $("route-credit").hidden = !(route.viaPaths && P.source);
+    var ol = $("route-steps");
+    ol.innerHTML = "";
+    // Long routes: keep the first steps, then say how far is left.
+    var steps = route.steps, MAX = 8;
+    steps.slice(0, MAX).forEach(function (st, i) {
+      var li = document.createElement("li");
+      li.textContent = (i === 0 ? "From " + startName + ", head " : "Then ") + DIR_WORDS[st.dir] +
+        (st.name ? " on " + st.name : "") + " for about " + (Math.round(st.meters / 10) * 10 || st.meters) + "\u00a0m";
+      ol.appendChild(li);
+    });
+    if (steps.length > MAX) {
+      var rest = steps.slice(MAX).reduce(function (m, st) { return m + st.meters; }, 0);
+      var more = document.createElement("li");
+      more.textContent = "Follow the blue line for the last " + S.formatDistance(rest);
+      ol.appendChild(more);
+    }
+    var end = document.createElement("li");
+    end.textContent = "Arrive at " + dest.nameEn;
+    ol.appendChild(end);
+    ol.hidden = false;
+  }
+
+  $("show-route").addEventListener("click", function () {
+    var dest = current;
+    if (!dest || !hasLocation(dest)) return;
+    var fromVal = $("route-from").value;
+    if (fromVal !== "me") {
+      var start = byId(fromVal);
+      showRoute(start, dest, false, start.shortEn || start.nameEn);
+      return;
+    }
+    if (!navigator.geolocation) { setRouteInfo("This browser cannot share your location. Choose a building in “From”.", true); return; }
+    if (!window.isSecureContext && location.protocol !== "file:") {
+      setRouteInfo("Location needs the online (https) version of the app. Choose a building in “From”.", true); return;
+    }
+    setRouteInfo("Finding your location…", false);
+    // Your position is used only on this phone to draw the route; it is never sent anywhere.
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      var P = window.INHA_PATHS || {};
+      var near = P.bounds ? window.InhaRoute.covers(P, me) : S.distanceMeters(me, dest) <= 3000;
+      if (!near) {
+        setRouteInfo("You are " + S.formatDistance(S.distanceMeters(me, dest)) +
+          " from campus, outside the area the app has walkways for. Use Kakao Map or Google Maps below (they include buses and the subway).", false);
+        return;
+      }
+      showRoute(me, dest, true, "your location");
+    }, function (err) {
+      setRouteInfo(err && err.code === 1
+        ? "Location permission was denied. Choose a building in “From” instead."
+        : "Could not get your location. Try again outdoors, or choose a building in “From”.", true);
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+  });
+
+  // ---------- Start walking: live position, turn-by-turn and voice ----------
+  // Uses the phone's GPS (watchPosition) while walking. The position stays on the phone.
+  var N = window.InhaNav, nav = null;
+  var voiceOn = load("voice", true) !== false;
+  var ARROWS = { "straight": "↑", "slight left": "↖", "left": "←", "sharp left": "↙",
+                 "slight right": "↗", "right": "→", "sharp right": "↘", "u-turn": "↶" };
+
+  function canSpeak() { return typeof window.speechSynthesis !== "undefined" && typeof window.SpeechSynthesisUtterance !== "undefined"; }
+  function speak(text, urgent) {
+    if (!text) return;
+    if (nav) nav.spoken.push(text); // read by e2e tests
+    if (!voiceOn || !canSpeak()) return;
+    try {
+      if (urgent) speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US"; u.rate = 1;
+      speechSynthesis.speak(u);
+    } catch (e) { /* no voice on this device */ }
+  }
+  function renderVoice() {
+    var b = $("nav-voice");
+    b.textContent = voiceOn ? "🔊" : "🔇";
+    b.setAttribute("aria-pressed", voiceOn ? "true" : "false");
+    b.setAttribute("aria-label", voiceOn ? "Voice guidance on" : "Voice guidance off");
+    b.hidden = !canSpeak();
+  }
+  $("nav-voice").addEventListener("click", function () {
+    voiceOn = !voiceOn; save("voice", voiceOn); renderVoice();
+    if (!voiceOn && canSpeak()) speechSynthesis.cancel();
+    else if (nav && nav.lastG) speak(N.sentence(nav.lastG, nav.dest.nameEn), true);
+  });
+
+  function clockIn(min) {
+    var d = new Date(Date.now() + min * 60000);
+    return (d.getHours() < 10 ? "0" : "") + d.getHours() + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes();
+  }
+
+  function beginWalk(route, dest, demo) {
+    stopWalk(true);
+    nav = { route: route, dest: dest, demo: demo, hint: 0, off: 0, follow: true, voice: {}, spoken: [],
+            watch: null, timer: null, last: null, wake: null, lastG: null };
+    window.__inhaNav = nav; // read by e2e tests
+    lastRoute = route;
+    map.drawRoute(route, true);
+    document.body.classList.add("navigating");
+    $("nav").hidden = false; $("nav").classList.remove("arrived"); $("nav-rooms").hidden = true;
+    $("nav-stop").textContent = "End";
+    $("nav-center").hidden = true;
+    renderVoice();
+    setTimeout(function () {
+      if (map.refresh) map.refresh();
+      var w = $("map-wrap");
+      if (w.scrollIntoView) w.scrollIntoView({ block: "start" });
+    }, 50);
+    keepAwake();
+    speak(demo ? "Preview of the walk to " + dest.nameEn + "." : "Starting the walk to " + dest.nameEn + ".", true);
+  }
+
+  function keepAwake() {
+    if (!nav || !navigator.wakeLock || !navigator.wakeLock.request) return;
+    navigator.wakeLock.request("screen").then(function (l) { if (nav) nav.wake = l; else l.release(); }).catch(function () {});
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && nav && !nav.done) keepAwake(); });
+
+  function onWalkPosition(lat, lng, acc, heading) {
+    if (!nav || nav.done) return;
+    var pos = [lat, lng];
+    if (heading == null && nav.last && N.dist(nav.last, pos) > 3) heading = N.bearing(nav.last, pos);
+    if (heading == null) heading = nav.heading;
+    if (!nav.last || N.dist(nav.last, pos) > 3) nav.last = pos;
+    nav.heading = heading;
+    var g = N.guidance(nav.route, pos, nav.hint);
+    nav.hint = g.seg; nav.lastG = g;
+
+    if (g.offRoute) {
+      nav.off++;
+      if (nav.off >= 2 && !nav.demo) { // two fixes in a row away from the line: new route from here
+        var R = window.InhaRoute, P = window.INHA_PATHS || { nodes: [], edges: [] };
+        nav.route = R.routeBetween({ lat: lat, lng: lng }, nav.dest, P, routeOpts());
+        nav.hint = 0; nav.off = 0; nav.voice = { started: true };
+        lastRoute = nav.route;
+        map.drawRoute(nav.route, true);
+        speak("Rerouting.", true);
+        g = N.guidance(nav.route, pos, 0); nav.lastG = g;
+      }
+    } else nav.off = 0;
+
+    if (g.arrived) { arrive(); return; }
+    var remaining = [g.point].concat(nav.route.points.slice(g.seg + 1));
+    map.navUpdate(remaining, pos, acc, heading, nav.follow);
+
+    var mins = S.walkingMinutes(g.remaining);
+    $("nav-arrow").textContent = g.last ? "↑" : (ARROWS[g.turn] || "↑");
+    $("nav-dist").textContent = S.formatDistance(g.toTurn);
+    $("nav-now").textContent = (g.offRoute ? "Off the route · " : "") + "Head " + g.dir + (g.name ? " on " + g.name : "");
+    $("nav-then").textContent = N.sentence(g, nav.dest.nameEn);
+    $("nav-left").textContent = S.formatDistance(g.remaining) + " · " + mins + " min · arrive " + clockIn(mins);
+    speak(N.speechFor(g, nav.voice, nav.dest.nameEn), false);
+  }
+
+  function arrive() {
+    nav.done = true;
+    stopTracking();
+    map.navUpdate([nav.route.points[nav.route.points.length - 1]], nav.last || nav.route.points[nav.route.points.length - 1], 5, null, nav.follow);
+    $("nav").classList.add("arrived");
+    $("nav-arrow").textContent = "✓";
+    $("nav-dist").textContent = "You have arrived";
+    $("nav-now").textContent = nav.dest.nameEn;
+    $("nav-left").textContent = "";
+    $("nav-stop").textContent = "Done";
+    $("nav-center").hidden = true;
+    var said = N.speechFor({ arrived: true }, nav.voice, nav.dest.nameEn);
+    var more = showRoomsOnArrival(nav.dest);
+    $("nav-then").textContent = more.text;
+    $("nav-rooms").textContent = more.button;
+    $("nav-rooms").hidden = !more.button;
+    speak(said + (more.say ? " " + more.say : ""), true);
+  }
+
+  // After arriving: open the way to the chosen room on the floor map, or the building's rooms.
+  function showRoomsOnArrival(b) {
+    if (current !== b) return { text: "", button: "", say: "" };
+    var goal = roomGoal && roomGoal.bid === b.id ? roomGoal.room : null;
+    var loc = goal && IN && ID ? IN.locate(ID, b.id, goal) : null;
+    if (loc) {
+      openIndoor(b, loc, true);
+      if (S.hasDirectory(b)) openDirectory(loc.room, true);
+      var fl = "the " + IN.ordinal(loc.floor) + " floor";
+      return { text: "Room " + loc.room + " is on " + fl + ". The way from the stairs is below.",
+               button: "Way to " + loc.room, say: "Room " + loc.room + " is on " + fl + "." };
+    }
+    if (S.hasDirectory(b)) {
+      openDirectory(goal || "", true);
+      return { text: goal ? "Room " + goal + " in the room list below." : "The rooms of this building are listed below.",
+               button: goal ? "Show room " + goal : "Show rooms", say: "" };
+    }
+    return { text: "", button: "", say: "" };
+  }
+
+  $("nav-rooms").addEventListener("click", function () {
+    stopWalk(true);
+    setTimeout(function () {
+      if (!$("indoor").hidden) scrollToEl($("indoor"));
+      else if (!$("directory").hidden) scrollToEl($("directory"));
+    }, 80);
+  });
+
+  function stopTracking() {
+    if (!nav) return;
+    if (nav.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(nav.watch);
+    if (nav.timer) clearInterval(nav.timer);
+    nav.watch = nav.timer = null;
+    if (nav.wake) { try { nav.wake.release(); } catch (e) {} nav.wake = null; }
+  }
+
+  function stopWalk(quiet) {
+    if (!nav) return;
+    stopTracking();
+    if (canSpeak() && !quiet) { try { speechSynthesis.cancel(); } catch (e) {} }
+    nav = null;
+    $("nav").hidden = true;
+    document.body.classList.remove("navigating");
+    map.clearMe();
+    setTimeout(function () { if (map.refresh) map.refresh(); }, 50);
+  }
+  $("nav-stop").addEventListener("click", function () { stopWalk(); });
+  $("nav-center").addEventListener("click", function () {
+    if (!nav) return;
+    nav.follow = true; $("nav-center").hidden = true;
+    if (nav.last) onWalkPosition(nav.last[0], nav.last[1], null, nav.heading);
+  });
+  map.onUserMove(function () { if (nav && !nav.done) { nav.follow = false; $("nav-center").hidden = false; } });
+
+  // Real walk: route from where the phone is now, then follow the GPS.
+  $("walk-start").addEventListener("click", function () {
+    var dest = current;
+    if (!dest || !hasLocation(dest)) return;
+    // iPhone only lets a page speak after a tap: say something right away, inside this tap.
+    if (voiceOn && canSpeak()) { try { speechSynthesis.speak(new SpeechSynthesisUtterance("")); } catch (e) {} }
+    whereAmI(function (me) {
+      var R = window.InhaRoute, P = window.INHA_PATHS || { nodes: [], edges: [] };
+      beginWalk(R.routeBetween(me, dest, P, routeOpts()), dest, false);
+      nav.watch = navigator.geolocation.watchPosition(function (pos) {
+        var c = pos.coords;
+        onWalkPosition(c.latitude, c.longitude, c.accuracy,
+          typeof c.heading === "number" && !isNaN(c.heading) && c.speed > 0.5 ? c.heading : null);
+      }, function (err) {
+        if (nav && err && err.code === 1) { setRouteInfo("Location permission was denied, so the walk stopped.", true); stopWalk(); }
+      }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+      onWalkPosition(me.lat, me.lng, me.acc, null);
+    });
+  });
+
+  // Preview: a dot walks the shown route at about 8× walking speed (for demos indoors).
+  $("walk-demo").addEventListener("click", function () {
+    if (!lastRoute || !current) return;
+    if (voiceOn && canSpeak()) { try { speechSynthesis.speak(new SpeechSynthesisUtterance("")); } catch (e) {} }
+    beginWalk(lastRoute, current, true);
+    var pts = lastRoute.points, cum = [0];
+    for (var i = 1; i < pts.length; i++) cum.push(cum[i - 1] + N.dist(pts[i - 1], pts[i]));
+    var d = 0, STEP = 6, n = nav;
+    function tick() {
+      if (nav !== n || n.done) return;
+      d = Math.min(d + STEP, cum[cum.length - 1]);
+      var k = 1; while (k < cum.length - 1 && cum[k] < d) k++;
+      var f = (d - cum[k - 1]) / ((cum[k] - cum[k - 1]) || 1);
+      var p = [pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * f, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * f];
+      onWalkPosition(p[0], p[1], 6, N.bearing(pts[k - 1], pts[k]));
+    }
+    tick();
+    nav.timer = setInterval(tick, window.__inhaDemoMs || 500);
+  });
+
+  // The phone's position once, with the same checks as "Show route".
+  function whereAmI(done) {
+    if (!navigator.geolocation) { setRouteInfo("This browser cannot share your location.", true); return; }
+    if (!window.isSecureContext && location.protocol !== "file:") {
+      setRouteInfo("Walking with your location needs the online (https) version of the app. Try “Preview the walk”.", true); return;
+    }
+    setRouteInfo("Finding your location…", false);
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var me = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
+      var P = window.INHA_PATHS || {};
+      var near = P.bounds ? window.InhaRoute.covers(P, me) : S.distanceMeters(me, current) <= 3000;
+      if (!near) {
+        setRouteInfo("You are " + S.formatDistance(S.distanceMeters(me, current)) +
+          " from campus, outside the area the app has walkways for. Use Kakao Map or Google Maps below (they include buses and the subway).", false);
+        return;
+      }
+      setRouteInfo("Walking to " + current.nameEn + " with live guidance.", false, true);
+      done(me);
+    }, function (err) {
+      setRouteInfo(err && err.code === 1
+        ? "Location permission was denied. Allow location for this site to walk with the app, or try “Preview the walk”."
+        : "Could not get your location. Try again outdoors.", true);
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+  }
+
+  // ---------- Saved and recent places ----------
+  var saved = (load("saved", []) || []).filter(byId);
+  var recent = (load("recent", []) || []).filter(byId);
+
+  function updateStar() {
+    var on = !!current && saved.indexOf(current.id) >= 0;
+    var btn = $("save-btn");
+    btn.textContent = on ? "★ Saved" : "☆ Save";
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.classList.toggle("on", on);
+  }
+
+  $("save-btn").addEventListener("click", function () {
+    if (!current) return;
+    saved = S.toggleSaved(saved, current.id); save("saved", saved);
+    updateStar(); renderQuick();
+  });
+
+  function chip(b) {
+    var c = document.createElement("button");
+    c.type = "button"; c.className = "chip";
+    c.textContent = b.shortEn || b.nameEn;
+    c.setAttribute("data-id", b.id);
+    c.addEventListener("click", function () { $("search-input").value = b.nameEn; selectBuilding(b); });
+    return c;
+  }
+
+  function renderQuick() {
+    var sv = saved.map(byId).filter(Boolean);
+    var rc = recent.filter(function (id) { return saved.indexOf(id) < 0; }).map(byId).filter(Boolean).slice(0, 4);
+    var sc = $("saved-chips"), rcEl = $("recent-chips");
+    sc.innerHTML = ""; rcEl.innerHTML = "";
+    sv.forEach(function (b) { sc.appendChild(chip(b)); });
+    rc.forEach(function (b) { rcEl.appendChild(chip(b)); });
+    $("saved-row").hidden = sv.length === 0;
+    $("recent-row").hidden = rc.length === 0;
+    $("quick").hidden = sv.length === 0 && rc.length === 0;
+  }
+
+  // ---------- My classes ----------
+  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var classes = load("classes", []) || [];
+
+  // Course box: suggestions while typing; choosing one fills in the day, times and room.
+  var cName = $("c-name"), cSug = $("c-suggest"), cItems = [], cActive = -1, cBlur = null;
+  var picked = null; // { course, entries } while the form holds a chosen course's times
+
+  function renderClassSuggest() {
+    var q = cName.value;
+    cItems = []; cActive = -1;
+    if (!C || !CD || q.trim().length < 2) { hideClassSuggest(); return; }
+    cItems = C.searchCourses(q, CD, 6).map(function (x) { return x.course; });
+    if (!cItems.length) { hideClassSuggest(); return; }
+    cSug.innerHTML = cItems.map(function (c, i) {
+      var when = courseWhen(c);
+      return '<li id="csug-' + i + '" class="opt course" role="option" aria-selected="false" data-i="' + i + '">' +
+        '<span class="no">📘</span><span class="txt"><span class="en">' + highlight(c.title, q) + '</span>' +
+        '<span class="sub">' + escapeHtml(c.id) + " · " + escapeHtml(c.professors.join(", ")) + (when ? " · " + escapeHtml(when) : "") + "</span></span></li>";
+    }).join("");
+    cSug.hidden = false;
+    cName.setAttribute("aria-expanded", "true");
+  }
+
+  function hideClassSuggest() {
+    cSug.hidden = true; cSug.innerHTML = ""; cItems = []; cActive = -1;
+    cName.setAttribute("aria-expanded", "false");
+    cName.removeAttribute("aria-activedescendant");
+  }
+
+  function setClassActive(i) {
+    var opts = cSug.querySelectorAll(".opt");
+    if (!opts.length) return;
+    cActive = (i + opts.length) % opts.length;
+    for (var k = 0; k < opts.length; k++) {
+      opts[k].classList.toggle("active", k === cActive);
+      opts[k].setAttribute("aria-selected", k === cActive ? "true" : "false");
+    }
+    cName.setAttribute("aria-activedescendant", "csug-" + cActive);
+    if (opts[cActive].scrollIntoView) opts[cActive].scrollIntoView({ block: "nearest" });
+  }
+
+  function slotText(b) {
+    var bld = byId(b.buildingId);
+    return C.DAY_NAMES[b.dayIdx] + " " + b.start + "–" + b.end + " · " +
+      (b.label || (bld ? (bld.shortEn || bld.nameEn) : b.roomCode)) + (b.wing ? " · " + b.wing : "") +
+      " · Room " + b.room + " (" + b.roomCode + ")";
+  }
+
+  function pickClassCourse(c) {
+    hideClassSuggest();
+    $("class-error").hidden = true; $("class-ok").hidden = true;
+    var entries = C.toClasses(c, CD), t = C.parseTime(c.time, CD);
+    cName.value = c.code + " " + c.title;
+    var box = $("c-picked");
+    box.innerHTML = "";
+    var head = document.createElement("div"); head.className = "head";
+    var title = document.createElement("b"); title.textContent = c.id + " · " + c.professors.join(", ");
+    var clear = document.createElement("button"); clear.type = "button"; clear.className = "clear"; clear.textContent = "Clear";
+    clear.addEventListener("click", function () { cName.value = ""; $("c-place").value = ""; unpickClassCourse(); cName.focus(); });
+    head.appendChild(title); head.appendChild(clear); box.appendChild(head);
+    if (!entries.length) {
+      picked = null;
+      var w = document.createElement("p"); w.className = "warn";
+      w.textContent = t.online ? "This course is online, so it has no classroom or class times to add."
+                               : "No class times are listed for this course. Fill in the day, time and room yourself.";
+      box.appendChild(w);
+      box.hidden = false;
+      $("class-submit").textContent = "Add class";
+      return;
+    }
+    // Fill the form with the first meeting; all meetings are added together.
+    var first = entries[0];
+    $("c-day").value = String(first.day);
+    $("c-start").value = first.start;
+    $("c-end").value = first.end;
+    $("c-place").value = first.place;
+    picked = { course: c, entries: entries };
+    var ul = document.createElement("ul");
+    t.blocks.forEach(function (b) {
+      var li = document.createElement("li"); li.textContent = slotText(b); ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    if (inClasses(c)) {
+      var p = document.createElement("p"); p.className = "warn"; p.textContent = "This course is already in My classes.";
+      box.appendChild(p);
+    }
+    box.hidden = false;
+    $("class-submit").textContent = entries.length > 1 ? "Add all " + entries.length + " class times" : "Add class";
+  }
+
+  function unpickClassCourse() {
+    picked = null;
+    $("c-picked").hidden = true; $("c-picked").innerHTML = "";
+    $("class-submit").textContent = "Add class";
+  }
+
+  cName.addEventListener("input", function () {
+    clearTimeout(cBlur);
+    if (picked || !$("c-picked").hidden) unpickClassCourse();
+    $("class-ok").hidden = true;
+    renderClassSuggest();
+  });
+  cName.addEventListener("focus", function () { if (!picked && cName.value.trim()) renderClassSuggest(); });
+  cName.addEventListener("keydown", function (e) {
+    if (cSug.hidden) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setClassActive(cActive + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setClassActive(cActive - 1); }
+    else if (e.key === "Enter" && cActive >= 0) { e.preventDefault(); pickClassCourse(cItems[cActive]); }
+    else if (e.key === "Escape") { hideClassSuggest(); }
+  });
+  cSug.addEventListener("mousedown", function (e) {
+    var li = e.target.closest ? e.target.closest(".opt") : null;
+    if (!li) return;
+    e.preventDefault();
+    pickClassCourse(cItems[parseInt(li.getAttribute("data-i"), 10)]);
+  });
+  cName.addEventListener("blur", function () {
+    clearTimeout(cBlur);
+    cBlur = setTimeout(function () { if (document.activeElement !== cName) hideClassSuggest(); }, 150);
+  });
+  // Changing the day, time or room by hand turns the form back into a single, hand-made class.
+  ["c-day", "c-start", "c-end", "c-place"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      if (!picked) return;
+      var f = picked.entries[0];
+      if ($("c-day").value !== String(f.day) || $("c-start").value !== f.start ||
+          $("c-end").value !== f.end || $("c-place").value.trim() !== f.place) unpickClassCourse();
+    });
+  });
+
+  $("class-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    hideClassSuggest();
+    var ok = $("class-ok");
+    if (picked) {
+      var pc = picked.course;
+      var freshP = picked.entries.filter(function (e) {
+        return !classes.some(function (k) { return k.courseId === pc.id && k.day === e.day && k.start === e.start; });
+      });
+      var wP = clashWarning(freshP);
+      if (wP) { showClash(wP); return; }
+      $("class-error").className = "message error";
+      var n = addCourseToClasses(pc);
+      $("class-error").hidden = true;
+      ok.textContent = n ? "Added " + pc.title + ": " + picked.entries.map(function (x) { return DAYS[x.day] + " " + x.start; }).join(", ") + "."
+                         : pc.title + " is already in My classes.";
+      ok.hidden = false;
+      cName.value = ""; $("c-place").value = "";
+      unpickClassCourse();
+      return;
+    }
+    var c = {
+      id: Date.now(),
+      name: $("c-name").value.trim(),
+      day: parseInt($("c-day").value, 10),
+      start: $("c-start").value,
+      end: $("c-end").value,
+      place: $("c-place").value.trim()
+    };
+    var err = $("class-error");
+    err.className = "message error";
+    ok.hidden = true;
+    if (!c.name || !c.place || S.minutesOf(c.start) === null) { err.textContent = "Fill in the course, time and room."; err.hidden = false; return; }
+    if (S.minutesOf(c.end) !== null && S.minutesOf(c.end) <= S.minutesOf(c.start)) { err.textContent = "The end time must be after the start time."; err.hidden = false; return; }
+    if (!placeTarget(c.place)) { err.textContent = "We could not find “" + c.place + "”. Use a building name and room, e.g. 60주년기념관 302."; err.hidden = false; return; }
+    var w = clashWarning([c]);
+    if (w) { showClash(w); return; }
+    err.hidden = true;
+    classes.push(c); save("classes", classes);
+    $("c-name").value = ""; $("c-place").value = "";
+    ok.textContent = "Added " + c.name + ": " + DAYS[c.day] + " " + c.start + "."; ok.hidden = false;
+    $("class-submit").textContent = "Add class";
+    renderClasses();
+  });
+
+  function showClash(text) {
+    var err = $("class-error");
+    err.textContent = text + " Tap “Add anyway” if you still want it.";
+    err.className = "message warn"; err.hidden = false;
+    $("class-ok").hidden = true;
+    $("class-submit").textContent = "Add anyway";
+  }
+  // Editing the form after a clash warning asks again.
+  ["c-day", "c-start", "c-end"].forEach(function (id) {
+    $(id).addEventListener("change", function () { if (clashConfirmed) { clashConfirmed = null; $("class-error").hidden = true; $("class-submit").textContent = picked ? $("class-submit").textContent : "Add class"; } });
+  });
+
+  // A class's place can be "building room" or just a building.
+  function placeTarget(text) {
+    var line = S.parseScheduleLine(text, BUILDINGS);
+    if (line) return line;
+    var r = S.searchBuildings(text, BUILDINGS);
+    return r.status === "found" ? { building: r.matches[0], room: null } : null;
+  }
+
+  function goToClass(c) {
+    var t = placeTarget(c.place);
+    if (!t) return;
+    $("search-input").value = c.place;
+    if (t.room) openRoom(t.building, t.room); else selectBuilding(t.building);
+  }
+
+  // My week: classes grouped by day, Monday first, today marked.
+  function renderClasses() {
+    var ul = $("class-list");
+    ul.innerHTML = "";
+    var today = new Date().getDay(), lastDay = null;
+    var clashing = TT ? TT.clashIds(classes) : {};
+    S.sortClasses(classes).forEach(function (c) {
+      if (c.day !== lastDay) {
+        var h = document.createElement("li");
+        h.className = "day" + (c.day === today ? " today" : "");
+        h.textContent = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][c.day];
+        if (c.day === today) { var t = document.createElement("span"); t.className = "today-tag"; t.textContent = "Today"; h.appendChild(t); }
+        ul.appendChild(h);
+        lastDay = c.day;
+      }
+      var li = document.createElement("li"); li.className = "cls";
+      var go = document.createElement("button");
+      go.type = "button"; go.className = "class-go";
+      var when = document.createElement("span"); when.className = "when";
+      when.textContent = c.start + "–" + c.end;
+      var what = document.createElement("span"); what.className = "what";
+      what.textContent = c.name;
+      var where = document.createElement("span"); where.className = "where";
+      where.textContent = placeLabel(c.place);
+      go.appendChild(when); go.appendChild(what); go.appendChild(where);
+      if (clashing[c.id]) {
+        var cl = document.createElement("span"); cl.className = "clash-tag"; cl.textContent = "Time clash";
+        what.appendChild(document.createTextNode(" ")); what.appendChild(cl);
+      }
+      go.setAttribute("aria-label", DAYS[c.day] + " " + c.start + ", " + c.name + ", " + where.textContent +
+        (clashing[c.id] ? ", time clash" : "") + ". Show on the map");
+      go.addEventListener("click", function () { goToClass(c); });
+      var del = document.createElement("button");
+      del.type = "button"; del.className = "class-del"; del.setAttribute("aria-label", "Delete " + c.name + " on " + DAYS[c.day]);
+      del.textContent = "✕";
+      del.addEventListener("click", function () {
+        classes = classes.filter(function (x) { return x.id !== c.id; }); save("classes", classes); renderClasses();
+      });
+      li.appendChild(go); li.appendChild(del);
+      ul.appendChild(li);
+    });
+    $("week-empty").hidden = classes.length > 0;
+    $("share-btn").hidden = !classes.length;
+    if (!classes.length) $("share-panel").hidden = true;
+    renderGrid(clashing);
+    if (!$("share-panel").hidden) renderShare();
+    renderFriends();
+    $("week-sub").textContent = classes.length ? classes.length + " class" + (classes.length > 1 ? "es" : "") + " a week · tap one to see the room" : "Your classes, Monday to Sunday";
+    renderNextClass();
+    renderReminderStatus();
+  }
+
+  // ---------- Grid view of the week ----------
+  var weekView = load("weekView", "list") === "grid" ? "grid" : "list";
+  function setWeekView(v) {
+    weekView = v; save("weekView", v);
+    $("view-list").classList.toggle("on", v === "list"); $("view-list").setAttribute("aria-pressed", v === "list");
+    $("view-grid").classList.toggle("on", v === "grid"); $("view-grid").setAttribute("aria-pressed", v === "grid");
+    renderClasses();
+  }
+  $("view-list").addEventListener("click", function () { setWeekView("list"); });
+  $("view-grid").addEventListener("click", function () { setWeekView("grid"); });
+
+  function renderGrid(clashing) {
+    var box = $("week-grid");
+    $("class-list").hidden = weekView === "grid";
+    box.hidden = weekView !== "grid" || !classes.length;
+    if (box.hidden) { box.innerHTML = ""; return; }
+    var HOUR = 44; // px per hour
+    var range = TT.gridRange(classes), hours = (range.to - range.from) / 60;
+    var days = [1, 2, 3, 4, 5];
+    if (classes.some(function (c) { return c.day === 6; })) days.push(6);
+    if (classes.some(function (c) { return c.day === 0; })) days.push(0);
+    var today = new Date().getDay(), nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    box.innerHTML = "";
+    var grid = document.createElement("div"); grid.className = "wgrid";
+    grid.style.gridTemplateColumns = "34px repeat(" + days.length + ", minmax(0, 1fr))";
+    // header row
+    grid.appendChild(document.createElement("div"));
+    days.forEach(function (d) {
+      var h = document.createElement("div"); h.className = "wg-day" + (d === today ? " today" : "");
+      h.textContent = DAYS[d]; grid.appendChild(h);
+    });
+    // time column
+    var times = document.createElement("div"); times.className = "wg-times"; times.style.height = hours * HOUR + "px";
+    for (var k = 0; k <= hours; k++) {
+      var t = document.createElement("span"); t.style.top = k * HOUR + "px";
+      t.textContent = String(range.from / 60 + k); times.appendChild(t);
+    }
+    grid.appendChild(times);
+    days.forEach(function (d) {
+      var col = document.createElement("div"); col.className = "wg-col" + (d === today ? " today" : "");
+      col.style.height = hours * HOUR + "px"; col.style.backgroundSize = "100% " + HOUR + "px";
+      TT.lanes(classes.filter(function (c) { return c.day === d; })).forEach(function (it) {
+        var c = it.cls, s0 = TT.min(c.start), e0 = TT.min(c.end);
+        var b = document.createElement("button"); b.type = "button";
+        b.className = "wg-cls" + (clashing[c.id] ? " clash" : "");
+        b.style.top = ((s0 - range.from) / 60 * HOUR) + "px";
+        b.style.height = Math.max(18, (e0 - s0) / 60 * HOUR - 2) + "px";
+        b.style.left = (it.lane / it.lanes * 100) + "%";
+        b.style.width = "calc(" + (100 / it.lanes) + "% - 2px)";
+        var n = document.createElement("b"); n.textContent = c.name.replace(/^[A-Z]{3}\d{4}\s+/, "");
+        var r = document.createElement("span"); r.textContent = c.place;
+        b.appendChild(n); b.appendChild(r);
+        b.setAttribute("aria-label", DAYS[c.day] + " " + c.start + "–" + c.end + ", " + c.name + ", " + c.place + (clashing[c.id] ? ", time clash" : ""));
+        b.addEventListener("click", function () { goToClass(c); });
+        col.appendChild(b);
+      });
+      if (d === today && nowMin > range.from && nowMin < range.to) {
+        var line = document.createElement("i"); line.className = "wg-now"; line.style.top = ((nowMin - range.from) / 60 * HOUR) + "px";
+        col.appendChild(line);
+      }
+      grid.appendChild(col);
+    });
+    box.appendChild(grid);
+  }
+
+  // ---------- Share my timetable (link + QR) ----------
+  function shareUrl() {
+    var base = location.href.split("#")[0];
+    return base + "#t=" + TT.encodeShare(classes);
+  }
+  function renderShare() {
+    var url = shareUrl();
+    $("share-link").value = url;
+    $("share-native").hidden = !navigator.share;
+    var qr = $("share-qr");
+    qr.innerHTML = "";
+    loadQr(function (ok) {
+      $("share-qr-note").hidden = ok;
+      if (!ok) return;
+      try { new window.QRCode(qr, { text: url, width: 200, height: 200, correctLevel: window.QRCode.CorrectLevel.L }); }
+      catch (e) { $("share-qr-note").hidden = false; $("share-qr-note").textContent = "This timetable is too long for a QR code; send the link instead."; }
+    });
+  }
+  var qrState = null, qrWaiters = [];
+  function loadQr(cb) {
+    if (window.QRCode) return cb(true);
+    if (qrState === "failed") return cb(false);
+    qrWaiters.push(cb);
+    if (qrState === "loading") return;
+    qrState = "loading";
+    var sc = document.createElement("script");
+    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
+    sc.onload = function () { qrState = window.QRCode ? "ok" : "failed"; qrWaiters.splice(0).forEach(function (f) { f(!!window.QRCode); }); };
+    sc.onerror = function () { qrState = "failed"; qrWaiters.splice(0).forEach(function (f) { f(false); }); };
+    document.head.appendChild(sc);
+  }
+  $("share-btn").addEventListener("click", function () {
+    var p = $("share-panel"); p.hidden = !p.hidden;
+    if (!p.hidden) { renderShare(); scrollToEl(p); }
+  });
+  $("share-copy").addEventListener("click", function () {
+    var inp = $("share-link"), b = $("share-copy");
+    function done(t) { b.textContent = t; setTimeout(function () { b.textContent = "Copy"; }, 1500); }
+    try {
+      navigator.clipboard.writeText(inp.value).then(function () { done("Copied"); }, function () { inp.select(); done("Select + copy"); });
+    } catch (e) { inp.select(); done("Select + copy"); }
+  });
+  $("share-native").addEventListener("click", function () {
+    try { navigator.share({ title: "My timetable (InhaAssist)", url: $("share-link").value }).catch(function () {}); } catch (e) {}
+  });
+
+  // ---------- Friends: open a shared link, compare free time ----------
+  var friends = load("friends", []) || [], friendSel = 0, freeDay = null, pendingImport = null;
+  function shareCodeFrom(text) {
+    var m = String(text || "").match(/#t=([A-Za-z0-9_-]+)/) || String(text || "").match(/^\s*([A-Za-z0-9_-]{16,})\s*$/);
+    return m ? m[1] : null;
+  }
+  function openShared(code) {
+    var list = TT.decodeShare(code);
+    if (!list || !list.length) return false;
+    pendingImport = list;
+    setTab("schedule");
+    $("import-sub").textContent = list.length + " class" + (list.length > 1 ? "es" : "") + " a week. Nothing is saved until you choose.";
+    var ul = $("import-list"); ul.innerHTML = "";
+    S.sortClasses(list).forEach(function (c) {
+      var li = document.createElement("li");
+      li.textContent = DAYS[c.day] + " " + c.start + "–" + c.end + " · " + c.name + " · " + c.place;
+      ul.appendChild(li);
+    });
+    $("import-card").hidden = false;
+    scrollToEl($("import-card"));
+    return true;
+  }
+  function closeImport() {
+    pendingImport = null; $("import-card").hidden = true;
+    try { history.replaceState(null, "", "#schedule"); } catch (e) {}
+  }
+  $("import-friend").addEventListener("click", function () {
+    if (!pendingImport) return;
+    var name = $("import-name").value.trim().slice(0, 30) || "Friend";
+    friends = friends.filter(function (f) { return f.name !== name; });
+    friends.push({ name: name, classes: pendingImport }); save("friends", friends);
+    friendSel = friends.length - 1; freeDay = null;
+    closeImport(); renderFriends(); scrollToEl($("friends"));
+  });
+  $("import-add").addEventListener("click", function () {
+    if (!pendingImport) return;
+    var added = 0;
+    pendingImport.forEach(function (c) {
+      var exists = classes.some(function (k) { return k.day === c.day && k.start === c.start && k.name === c.name; });
+      if (!exists) { classes.push({ id: Date.now() + added, name: c.name, day: c.day, start: c.start, end: c.end, place: c.place }); added++; }
+    });
+    save("classes", classes); closeImport(); renderClasses();
+    var ok = $("class-ok"); ok.textContent = added ? "Added " + added + " class" + (added > 1 ? "es" : "") + " from the shared timetable." : "Those classes are already in My classes."; ok.hidden = false;
+    $("classes-panel").open = true;
+  });
+  $("import-cancel").addEventListener("click", closeImport);
+  $("friend-paste").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var code = shareCodeFrom($("friend-link").value), err = $("friend-error");
+    if (!code || !openShared(code)) { err.textContent = "That doesn't look like an InhaAssist timetable link."; err.hidden = false; return; }
+    err.hidden = true; $("friend-link").value = "";
+  });
+  $("friend-remove").addEventListener("click", function () {
+    friends.splice(friendSel, 1); save("friends", friends); friendSel = 0; renderFriends();
+  });
+
+  function fmtMins(m) { var h = Math.floor(m / 60), r = m % 60; return (h ? h + " h" : "") + (h && r ? " " : "") + (r ? r + " min" : ""); }
+  function renderFriends() {
+    var pick = $("friend-pick");
+    pick.hidden = !friends.length;
+    if (!friends.length) return;
+    if (friendSel >= friends.length) friendSel = 0;
+    var chips = $("friend-chips"); chips.innerHTML = "";
+    friends.forEach(function (f, i) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "chip" + (i === friendSel ? " on" : "");
+      b.textContent = f.name; b.setAttribute("aria-pressed", i === friendSel);
+      b.addEventListener("click", function () { friendSel = i; renderFriends(); });
+      chips.appendChild(b);
+    });
+    var today = new Date().getDay();
+    if (freeDay === null) freeDay = today >= 1 && today <= 5 ? today : 1;
+    var dayBox = $("free-days"); dayBox.innerHTML = "";
+    [1, 2, 3, 4, 5].forEach(function (d) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "chip" + (d === freeDay ? " on" : "");
+      b.textContent = DAYS[d]; b.setAttribute("aria-pressed", d === freeDay);
+      b.addEventListener("click", function () { freeDay = d; renderFriends(); });
+      dayBox.appendChild(b);
+    });
+    var f = friends[friendSel];
+    var slots = TT.freeTogether([classes, f.classes], freeDay, { from: "09:00", to: "21:00", minMinutes: 30 });
+    var ul = $("free-list"); ul.innerHTML = "";
+    if (!slots.length) {
+      var li0 = document.createElement("li"); li0.className = "none"; li0.textContent = "No common free time of 30 min or more on " + DAYS[freeDay] + " (9:00–21:00).";
+      ul.appendChild(li0);
+    }
+    slots.forEach(function (sl) {
+      var li = document.createElement("li");
+      var t = document.createElement("b"); t.textContent = sl.start + "–" + sl.end;
+      li.appendChild(t); li.appendChild(document.createTextNode(" · both free for " + fmtMins(sl.minutes)));
+      ul.appendChild(li);
+    });
+  }
+
+  // ---------- Free classrooms (Courses tab) ----------
+  function renderFreeRooms() {
+    if (!TT || !C || !CD) return;
+    var day = parseInt($("fr-day").value, 10), time = $("fr-time").value || "13:00";
+    var rooms = TT.emptyRooms(CD, day, time, C.parseTime);
+    var ul = $("fr-list"); ul.innerHTML = "";
+    $("fr-sub").textContent = rooms.length + " room" + (rooms.length === 1 ? "" : "s") + " free on " + DAYS[day] + " at " + time + ", longest free first";
+    rooms.forEach(function (r) {
+      var b = byId(r.buildingId); if (!b) return;
+      var li = document.createElement("li"), go = document.createElement("button");
+      go.type = "button"; go.className = "course-row";
+      var t = document.createElement("span"); t.className = "t";
+      t.textContent = r.roomCode + " · " + (r.label || b.shortEn || b.nameEn) + (r.wing ? " · " + r.wing : "");
+      var d = document.createElement("span"); d.className = "d";
+      d.textContent = r.freeUntil ? "Free until " + r.freeUntil : "Free for the rest of the day";
+      go.appendChild(t); go.appendChild(d);
+      go.addEventListener("click", function () { $("search-input").value = r.roomCode; openRoom(b, r.room); });
+      li.appendChild(go); ul.appendChild(li);
+    });
+  }
+  function freeRoomsNow() {
+    var n = new Date(), d = n.getDay();
+    $("fr-day").value = String(d >= 1 && d <= 6 ? d : 1);
+    $("fr-time").value = (n.getHours() < 10 ? "0" : "") + n.getHours() + ":" + (n.getMinutes() < 10 ? "0" : "") + n.getMinutes();
+    renderFreeRooms();
+  }
+  $("fr-day").addEventListener("change", renderFreeRooms);
+  $("fr-time").addEventListener("change", renderFreeRooms);
+  $("fr-now").addEventListener("click", freeRoomsNow);
+  $("free-rooms").addEventListener("toggle", function () { if ($("free-rooms").open && !$("fr-list").children.length) freeRoomsNow(); });
+
+  // "M-224" -> "M-224 · M Building (Continuing Education)"
+  function placeLabel(place) {
+    var t = placeTarget(place);
+    if (!t) return place;
+    var name = t.building.shortEn || t.building.nameEn;
+    return place.indexOf(name) >= 0 ? place : place + " · " + name;
+  }
+
+  function renderNextClass() {
+    var n = S.nextClass(classes, new Date());
+    var el = $("next-class");
+    $("sched-dot").hidden = !(n && (n.onNow || n.startsIn <= 60));
+    if (!n) { el.hidden = true; return; }
+    el.hidden = false;
+    $("next-when").textContent = n.onNow ? "On now" : "Next class · " + S.formatStartsIn(n.startsIn);
+    $("next-name").textContent = n.cls.name;
+    $("next-where").textContent = DAYS[n.cls.day] + " " + n.cls.start + "–" + n.cls.end + " · " + placeLabel(n.cls.place);
+    $("next-go").onclick = function () { goToClass(n.cls); };
+  }
+  setInterval(renderNextClass, 60000);
+
+  // ---------- Tabs: Campus / Courses / Schedule ----------
+  var TAB_TAGS = {
+    campus: "Buildings, rooms and walking routes",
+    courses: "ISE and IBT courses and professors · 2026 Fall",
+    schedule: "Your classes and reminders",
+    board: "Announcements from students"
+  };
+  var currentTab = null;
+  function tabFromHash() {
+    var h = (location.hash || "").replace("#", "");
+    return TAB_TAGS[h] ? h : null;
+  }
+  function setTab(name, initial) {
+    if (!TAB_TAGS[name]) name = "campus";
+    if (name === currentTab) return;
+    var first = currentTab === null;
+    currentTab = name;
+    Object.keys(TAB_TAGS).forEach(function (k) {
+      $("tab-" + k).hidden = k !== name;
+      var b = $("tabbtn-" + k);
+      if (k === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+    $("page-tag").textContent = TAB_TAGS[name];
+    document.body.setAttribute("data-tab", name);
+    hideSuggest(); hideClassSuggest();
+    if (name === "campus" && map.refresh) setTimeout(map.refresh, 0);
+    if (name === "schedule") renderNextClass();
+    if (name === "board") loadBoard();
+    if (tabFromHash() !== name && !(initial && name === "campus" && !location.hash)) {
+      try { history.replaceState(null, "", "#" + name); } catch (e) { location.hash = name; }
+    }
+    if (!first && window.scrollTo) window.scrollTo(0, 0);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".tabbar button"), function (b) {
+    b.addEventListener("click", function () { setTab(b.getAttribute("data-tab")); });
+  });
+  window.addEventListener("hashchange", function () {
+    var code = shareCodeFrom(location.hash);
+    if (code) { openShared(code); return; }
+    var t = tabFromHash(); if (t) setTab(t);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("button.close[data-close]"), function (b) {
+    b.addEventListener("click", function () { $(b.getAttribute("data-close")).hidden = true; });
+  });
+
+  // ---------- Courses tab: search ----------
+  $("course-q").addEventListener("input", function () {
+    var q = $("course-q").value.trim();
+    var box = $("course-results"), ul = $("course-result-list");
+    if (!q || !C || !CD) { box.hidden = true; $("courses-panel").hidden = false; return; }
+    var ps = C.searchProfessors(q, CD, 5), cs = C.searchCourses(q, CD, 30);
+    ul.innerHTML = "";
+    function head(t) { var h = document.createElement("li"); h.className = "group-head"; h.textContent = t; ul.appendChild(h); }
+    if (ps.length && ps[0].score >= 60) {
+      head("Professors");
+      ps.forEach(function (p) {
+        var li = document.createElement("li"), b = document.createElement("button");
+        b.type = "button"; b.className = "course-row";
+        var t = document.createElement("span"); t.className = "t"; t.textContent = p.name;
+        var d = document.createElement("span"); d.className = "d"; d.textContent = "Professor · " + p.courses.length + " course" + (p.courses.length > 1 ? "s" : "");
+        b.appendChild(t); b.appendChild(d);
+        b.addEventListener("click", function () { showProfessor(p.name); });
+        li.appendChild(b); ul.appendChild(li);
+      });
+    }
+    if (cs.length) { head(cs.length + " course" + (cs.length > 1 ? "s" : "")); cs.forEach(function (x) { ul.appendChild(courseRow(x.course)); }); }
+    if (!ul.children.length) {
+      var li = document.createElement("li"); li.className = "empty-row"; li.textContent = "No course or professor matches “" + q + "”.";
+      ul.appendChild(li);
+    }
+    box.hidden = false;
+    $("courses-panel").hidden = true;
+  });
+
+  // ---------- Schedule tab: reminders ----------
+  // While InhaAssist is open (or recently in the background), it checks every 30 seconds
+  // and shows a notification `lead` minutes before each class. Phones stop web apps that
+  // are closed, so the calendar export below is the way to be reminded with the app closed.
+  var M = window.InhaReminders;
+  var rem = load("reminders", { on: false, lead: 20 }) || { on: false, lead: 20 };
+  var sent = (M ? M.pruneSent(load("reminded", {}) || {}, new Date()) : {});
+  var customOpen = false; // the "Other time…" box is being edited
+  var hasNotif = typeof window.Notification !== "undefined";
+  var isiPhone = /iPhone|iPad|iPod/.test(navigator.userAgent || "");
+  var standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+
+  function renderReminderStatus() {
+    var st = $("rem-status");
+    if (!st) return;
+    $("rem-on").checked = !!rem.on;
+    var preset = [5, 10, 15, 20, 30, 45, 60].indexOf(rem.lead) >= 0;
+    if (!customOpen) $("rem-lead").value = preset ? String(rem.lead) : "custom";
+    $("rem-custom-row").hidden = !(customOpen || !preset);
+    if (!customOpen && !preset) $("rem-custom").value = String(rem.lead);
+    $("rem-lead").disabled = !rem.on;
+    $("rem-custom").disabled = $("rem-custom-save").disabled = !rem.on;
+    var cls = "rem-status", text;
+    if (!rem.on) {
+      text = "Off. Turn it on to get a reminder " + rem.lead + " minutes before each class.";
+    } else if (!classes.length) {
+      text = "On, but you have no classes yet. Add them below.";
+      cls += " warn";
+    } else if (hasNotif && Notification.permission === "granted") {
+      text = "On: you'll get a notification " + rem.lead + " minutes before each class while InhaAssist is open or in the background.";
+      cls += " on";
+    } else if (hasNotif && Notification.permission === "denied") {
+      text = "On inside the app only: notifications are blocked for this site. Allow them in your browser's site settings to get them outside the app.";
+      cls += " warn";
+    } else if (!hasNotif && isiPhone && !standalone) {
+      text = "On inside the app only. On iPhone, add InhaAssist to the Home Screen (Share → Add to Home Screen) to get notifications.";
+      cls += " warn";
+    } else if (!hasNotif) {
+      text = "On inside the app only: this browser cannot show notifications.";
+      cls += " warn";
+    } else {
+      text = "On inside the app. Allow notifications when asked to get them outside the app too.";
+      cls += " warn";
+    }
+    st.textContent = text;
+    st.className = cls;
+  }
+
+  function askPermission() {
+    if (!hasNotif || Notification.permission !== "default") return;
+    try {
+      var p = Notification.requestPermission(renderReminderStatus);
+      if (p && p.then) p.then(renderReminderStatus);
+    } catch (e) { /* old browsers */ }
+  }
+
+  function notify(title, body, cls) {
+    // In-app reminder (always)
+    $("toast-title").textContent = title;
+    $("toast-body").textContent = body;
+    $("toast-go").hidden = !cls;
+    $("toast-go").onclick = function () { $("toast").hidden = true; if (cls) goToClass(cls); };
+    $("toast").hidden = false;
+    if (navigator.vibrate) { try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
+    // System notification (when allowed)
+    if (!hasNotif || Notification.permission !== "granted") return;
+    var opts = { body: body, tag: "inhaassist-" + (cls ? cls.id : "test"), icon: "icons/icon-192.png", badge: "icons/icon-192.png" };
+    var viaSW = navigator.serviceWorker && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration() : null;
+    if (viaSW && viaSW.then) {
+      viaSW.then(function (reg) {
+        if (reg && reg.showNotification) return reg.showNotification(title, opts);
+        new Notification(title, opts);
+      }).catch(function () { try { new Notification(title, opts); } catch (e) {} });
+    } else {
+      try { new Notification(title, opts); } catch (e) { /* Android Chrome needs the service worker */ }
+    }
+  }
+  $("toast-close").addEventListener("click", function () { $("toast").hidden = true; });
+
+  function checkReminders() {
+    if (!M || !rem.on) return;
+    var now = new Date();
+    M.dueReminders(classes, now, rem.lead, sent).forEach(function (d) {
+      sent[d.key] = true;
+      notify(d.cls.name + " in " + d.minutesLeft + " min",
+        d.cls.start + " · " + placeLabel(d.cls.place), d.cls);
+    });
+    save("reminded", sent);
+  }
+
+  function initReminders() {
+    renderReminderStatus();
+    $("rem-on").addEventListener("change", function () {
+      rem.on = $("rem-on").checked; save("reminders", rem);
+      if (rem.on) askPermission();
+      renderReminderStatus();
+      checkReminders();
+    });
+    function setLead(min) {
+      rem.lead = min; save("reminders", rem);
+      customOpen = false;
+      renderReminderStatus();
+      checkReminders();
+    }
+    $("rem-lead").addEventListener("change", function () {
+      if ($("rem-lead").value === "custom") {
+        customOpen = true;
+        $("rem-custom-row").hidden = false;
+        $("rem-custom").value = String(rem.lead);
+        $("rem-custom").focus();
+        return;
+      }
+      setLead(parseInt($("rem-lead").value, 10) || 20);
+    });
+    function saveCustom() {
+      var v = parseInt($("rem-custom").value, 10);
+      if (!(v >= 1 && v <= 180)) {
+        $("rem-status").textContent = "Enter a number of minutes from 1 to 180.";
+        $("rem-status").className = "rem-status warn";
+        return;
+      }
+      setLead(v);
+    }
+    $("rem-custom-save").addEventListener("click", saveCustom);
+    $("rem-custom").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); saveCustom(); } });
+    $("rem-test").addEventListener("click", function () {
+      if (rem.on) askPermission();
+      var n = S.nextClass(classes, new Date());
+      notify("Test reminder", n ? "Your next class: " + n.cls.name + " · " + placeLabel(n.cls.place) : "Reminders look like this.", n ? n.cls : null);
+    });
+    $("rem-ics").addEventListener("click", function () {
+      if (!classes.length) { $("rem-status").textContent = "Add your classes first, then add them to your calendar."; $("rem-status").className = "rem-status warn"; return; }
+      var ics = M.toICS(classes, { leadMin: rem.lead, now: new Date(), where: placeLabel });
+      try {
+        var url = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
+        var a = document.createElement("a");
+        a.href = url; a.download = "inha-classes.ics";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+        $("rem-status").textContent = "Calendar file ready: open “inha-classes.ics” and add it to your calendar. Each class repeats weekly with an alarm " + rem.lead + " minutes before.";
+        $("rem-status").className = "rem-status on";
+      } catch (e) {
+        $("rem-status").textContent = "This browser cannot save files. Open InhaAssist in Safari or Chrome to add your classes to the calendar.";
+        $("rem-status").className = "rem-status warn";
+      }
+      window.__inhaICS = ics; // read by e2e tests
+    });
+    setInterval(checkReminders, 30000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) { renderNextClass(); checkReminders(); } });
+    checkReminders();
+  }
+
+  // ---------- Board tab: announcements from students ----------
+  // Posts live in the team's Google Sheet, reached through an Apps Script web app
+  // (data/board-config.js, docs/BOARD_SETUP.md). Without a URL the board runs in demo mode.
+  var BD = window.InhaBoard, CFG = window.INHA_BOARD || { url: "", samples: [] };
+  var bdPosts = load("board-cache", []) || [], bdLocal = load("board-local", []) || [];
+  var bdReported = load("board-reported", {}) || {};
+  var bdCat = "", bdLoadedAt = 0, bdLoading = false;
+  var bdLive = !!(CFG.url && /^https:\/\/script\.google(usercontent)?\.com\//.test(CFG.url));
+
+  function bdStatus(text, demo) { var el = $("bd-status"); el.textContent = text; el.className = "bd-status" + (demo ? " demo" : ""); }
+
+  function renderBoardCats() {
+    var box = $("bd-cats"); box.innerHTML = "";
+    [{ id: "", label: "All" }].concat(BD.CATEGORIES).forEach(function (c) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "chip" + (c.id === bdCat ? " on" : ""); b.textContent = c.label;
+      b.setAttribute("aria-pressed", c.id === bdCat ? "true" : "false");
+      b.addEventListener("click", function () { bdCat = c.id; renderBoardCats(); renderBoard(); });
+      box.appendChild(b);
+    });
+  }
+
+  function catLabel(id) { var c = BD.CATEGORIES.filter(function (x) { return x.id === id; })[0]; return c ? c.label : "Other"; }
+
+  function renderBoard() {
+    var all = (bdLive ? bdPosts : (CFG.samples || [])).concat(bdLocal.filter(function (p) { return !bdLive || p.pending; }));
+    var list = BD.filterPosts(all, { category: bdCat, q: $("bd-q").value });
+    var ul = $("bd-list"); ul.innerHTML = "";
+    var now = new Date();
+    list.forEach(function (p) {
+      var li = document.createElement("li"); li.className = "bd-post"; li.setAttribute("data-id", p.id);
+      var top = document.createElement("div"); top.className = "bd-top";
+      var cat = document.createElement("span"); cat.className = "cat " + p.category; cat.textContent = catLabel(p.category);
+      var when = document.createElement("span"); when.textContent = BD.timeAgo(p.time, now);
+      top.appendChild(cat); top.appendChild(when);
+      if (p.local) { var lo = document.createElement("span"); lo.className = "local"; lo.textContent = "Only on this phone (demo mode)"; top.appendChild(lo); }
+      var h = document.createElement("h3"); h.textContent = p.title;
+      var body = document.createElement("p"); body.className = "body"; body.textContent = p.body;
+      var meta = document.createElement("div"); meta.className = "meta";
+      var who = document.createElement("span");
+      who.appendChild(document.createTextNode(p.name ? "by " + p.name : "anonymous"));
+      if (p.contact) {
+        who.appendChild(document.createTextNode(" · "));
+        var link = BD.contactLink(p.contact);
+        if (link) { var a = document.createElement("a"); a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.textContent = "Contact"; who.appendChild(a); }
+        else who.appendChild(document.createTextNode("Contact: " + p.contact));
+      }
+      meta.appendChild(who);
+      if (!p.local) {
+        var rep = document.createElement("button"); rep.type = "button"; rep.className = "report";
+        rep.setAttribute("data-testid", "bd-report");
+        var done = !!bdReported[p.id];
+        rep.textContent = done ? "Reported" : "⚑ Report";
+        rep.disabled = done;
+        rep.setAttribute("aria-label", "Report this post: " + p.title);
+        rep.addEventListener("click", function () { reportPost(p, rep); });
+        meta.appendChild(rep);
+      }
+      li.appendChild(top); li.appendChild(h); li.appendChild(body); li.appendChild(meta);
+      ul.appendChild(li);
+    });
+    $("bd-empty").hidden = list.length > 0;
+    $("bd-empty").textContent = all.length ? "No posts match." : "No posts yet. Be the first: tap “New post”.";
+  }
+
+  function loadBoard(force) {
+    renderBoardCats();
+    if (!bdLive) {
+      bdStatus("Demo mode: these are sample posts, and new posts stay on this phone. The team connects the board with docs/BOARD_SETUP.md.", true);
+      renderBoard();
+      return;
+    }
+    renderBoard();
+    if (bdLoading || (!force && Date.now() - bdLoadedAt < 60000)) return;
+    bdLoading = true;
+    bdStatus("Loading posts…");
+    fetchJson(CFG.url + "?action=list").then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "bad answer");
+      bdPosts = r.posts || []; bdLoadedAt = Date.now(); save("board-cache", bdPosts);
+      bdLocal = bdLocal.filter(function (p) { return !p.pending || !bdPosts.some(function (x) { return x.id === p.id; }); });
+      bdStatus("Updated " + clockIn(0) + " · " + bdPosts.length + " post" + (bdPosts.length === 1 ? "" : "s"));
+      renderBoard();
+    }).catch(function () {
+      bdStatus(bdPosts.length ? "Offline: showing the posts from your last visit." : "Could not load the board. Check your internet connection.", true);
+      renderBoard();
+    }).then(function () { bdLoading = false; });
+  }
+
+  function fetchJson(url, body) {
+    var opts = body ? { method: "POST", body: JSON.stringify(body) } : {}; // text/plain: no preflight request
+    var t = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("timeout")); }, 12000); });
+    return Promise.race([fetch(url, opts).then(function (r) { return r.json(); }), t]);
+  }
+
+  $("bd-new").addEventListener("click", function () {
+    $("bd-form-card").hidden = false; $("bd-error").hidden = true;
+    scrollToEl($("bd-form-card"));
+    $("bd-title").focus();
+  });
+  $("bd-q").addEventListener("input", renderBoard);
+
+  $("bd-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var r = BD.cleanPost({ category: $("bd-cat").value, title: $("bd-title").value, body: $("bd-body").value,
+                           contact: $("bd-contact").value, name: $("bd-name").value });
+    var err = $("bd-error");
+    if (r.errors.length) { err.textContent = r.errors.join(" "); err.hidden = false; return; }
+    err.hidden = true;
+    function done(post) {
+      $("bd-form").reset(); $("bd-form-card").hidden = true;
+      bdCat = ""; $("bd-q").value = "";
+      renderBoardCats(); renderBoard();
+      bdStatus(bdLive ? "Posted. Everyone using InhaAssist can see it now." : "Saved on this phone (demo mode).", !bdLive);
+      var li = document.querySelector('.bd-post[data-id="' + post.id + '"]');
+      if (li) scrollToEl(li);
+    }
+    if (!bdLive) {
+      var p = r.post; p.id = "local-" + Date.now(); p.time = new Date().toISOString(); p.local = true;
+      bdLocal.push(p); save("board-local", bdLocal); done(p);
+      return;
+    }
+    var btn = $("bd-submit"); btn.disabled = true; btn.textContent = "Posting…";
+    var payload = { action: "create", website: $("bd-website").value };
+    Object.keys(r.post).forEach(function (k) { payload[k] = r.post[k]; });
+    fetchJson(CFG.url, payload).then(function (res) {
+      if (!res || !res.ok) throw new Error((res && res.error) || "Could not post.");
+      bdPosts.unshift(res.post); save("board-cache", bdPosts); done(res.post);
+    }).catch(function (x) {
+      err.textContent = x && x.message && x.message !== "timeout" && !/fetch|network/i.test(x.message) ? x.message : "Could not post. Check your internet connection and try again.";
+      err.hidden = false;
+    }).then(function () { btn.disabled = false; btn.textContent = "Post"; });
+  });
+
+  function reportPost(p, btn) {
+    btn.disabled = true; btn.textContent = "Reported";
+    bdReported[p.id] = true; save("board-reported", bdReported);
+    if (bdLive) fetchJson(CFG.url, { action: "report", id: p.id }).catch(function () {});
+    bdStatus("Thanks. The team will check this post; posts with several reports are hidden.");
   }
 
   // ---------- helpers ----------
@@ -265,6 +2320,22 @@
       ul.appendChild(li);
     });
   }
+  function showItems(items) {
+    var ul = $("choices");
+    ul.hidden = false;
+    ul.innerHTML = "";
+    items.forEach(function (it) {
+      var li = document.createElement("li");
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.className = "choice-item";
+      var a = document.createElement("span"); a.className = "t"; a.textContent = it.label;
+      var b = document.createElement("span"); b.className = "d"; b.textContent = it.sub || "";
+      btn.appendChild(a); btn.appendChild(b);
+      btn.addEventListener("click", function () { clearChoices(); it.onClick(); });
+      li.appendChild(btn);
+      ul.appendChild(li);
+    });
+  }
   function clearChoices() { var ul = $("choices"); ul.hidden = true; ul.innerHTML = ""; }
 
   // All user-visible text goes through textContent or this escape (XSS check, Section 6).
@@ -276,5 +2347,17 @@
 
   // Initial state: show the campus with no pin selected.
   if (map.kind === "fallback") drawFallback($("map"), null);
+  renderQuick();
+  renderClasses();
+  if (C && CD) {
+    var savedMajor = load("major", "ISE");
+    if (CD.majors[savedMajor]) $("cf-major").value = savedMajor;
+    renderCourseList();
+  } else { $("tabbtn-courses").hidden = true; }
+  if (classes.length) $("classes-panel").open = false;
+  setWeekView(weekView);
+  var startCode = shareCodeFrom(location.hash);
+  if (!(startCode && openShared(startCode))) setTab(tabFromHash() || "campus", true);
+  initReminders();
   window.__inhaMapKind = map.kind; // read by e2e tests
 })();

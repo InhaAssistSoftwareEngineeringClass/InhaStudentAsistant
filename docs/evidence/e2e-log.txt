@@ -1,4 +1,3 @@
-# npm run e2e:offline — 2026-10-16T09:24:13Z — Chromium headless, 390x844 mobile viewport
 map: fallback
 PASS S1-AC1 '60th Anniversary' pins 60th Anniversary Hall
 PASS S1-AC1 Korean '60주년기념관' pins the same building
@@ -7,6 +6,39 @@ PASS S2-AC1 View Directory shows floor-by-floor English list
 PASS S2-AC2 filter '302' shows only room 302 on floor 3
 PASS S2 rule: building without floor data shows disabled button
 PASS Security: HTML in the search box is shown as text, not executed
-PASS Mobile: no horizontal scroll at 390px width
+PASS Suggestions: typing 'lib' lists the Library, tapping it opens the building
+PASS Suggestions: 'dorm' offers both dormitories; arrow keys + Enter choose
+PASS Suggestions: a spelling mistake ('anniversery') shows 'Did you mean…' and Search still opens it
+PASS Suggestions: a timetable line suggests the room first
+PASS Course number 'ISE4133' opens the course: time, room in M Building (Continuing Education), map pin
+PASS Course card: 'Show room' opens the building at that room; 'Add to My classes' adds it
+PASS Professor 'kabir' opens the professor with all his courses
+PASS 'mehdi' lists both professors; 'software' lists matching courses
+PASS Suggestions show courses and professors while typing ('softw', 'IGS193')
+PASS Courses panel: IBT Year 1 list, tap a course to open it
+PASS Schedule line '60주년기념관 302' opens the building at Room 302, Floor 3
+PASS Schedule line '2남301' finds Building #2 and says to look on Floor 3
+PASS Walk there: Kakao and Google links point to the building
+PASS Route from my location: drawn in the app along the mapped walkways
+PASS Route from another building follows the campus paths
+PASS Avoid stairs: option re-draws the route and says it is step-free; remembered
+PASS Preview the walk: live guidance with turn, distance left, voice text and arrival
+PASS Start walking: follows the phone's GPS along the route, reroutes when off it, arrives
+PASS Save a place: star stays after reloading the page
+PASS My classes: add a class, see it listed and as the next class
+PASS My classes: an unknown room is refused with a clear message
+PASS My classes: typing 'operat' suggests the course; choosing it fills times and room, adds both meetings
+PASS Tabs: Campus / Courses / Schedule switch pages, and the address opens a tab
+PASS Courses tab: search finds professors and courses as you type
+PASS Reminders: off by default; turning on shows the status; time is 20 min and can be changed
+PASS Reminders: a class starting in 10 minutes shows a reminder
+PASS Reminders: test button and calendar file with alarms
+PASS Clash warning: a class at the same time as another asks first; 'Add anyway' adds it and marks both
+PASS Grid view: the week as a timetable grid; tapping a class opens its room
+PASS Share timetable: link opens on another phone; compare free time with a friend
+PASS Free classrooms: Wednesday 14:00 lists free rooms, not 6-326 (Operating System)
+PASS Board (demo mode): sample posts, category filter, private info refused, new post on this phone
+PASS Board (connected): loads posts from the sheet, posts and reports through it
+PASS Mobile: no horizontal scroll at 390px width (every tab)
 
 All checks passed
