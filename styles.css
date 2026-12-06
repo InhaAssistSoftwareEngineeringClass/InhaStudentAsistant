@@ -30,7 +30,7 @@
   --accent-fill: #0B2A5B;  /* selected chips and segments */
   --accent-fill-ink: #ffffff;
   --field-line: #C5CFDC;
-  --build: 17;           /* must match BUILD in src/app.js (stale-stylesheet guard) */
+  --build: 18;           /* must match BUILD in src/app.js (stale-stylesheet guard) */
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; } /* elements below set display, which would override hidden */

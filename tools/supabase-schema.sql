@@ -10,6 +10,7 @@
 --   each user          reads and writes only their own synced data (classes, deadlines, ...),
 --                      and can delete their account with everything in it
 --   team admins        (table public.admins) delete any post or reply
+--   per account a day  at most 10 posts, 50 replies and 30 photos (against spam)
 
 -- ---------- Helpers ----------
 -- An Inha address that Google has confirmed (signed in with Google, not a typed email).
@@ -89,6 +90,39 @@ begin
 end $$;
 revoke execute on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- ---------- Daily limits against spam (per account, last 24 hours) ----------
+-- 10 posts, 50 replies, 30 photos. The message is shown in the app as it is.
+create or replace function public.limit_posts() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.posts where user_id = new.user_id and created_at > now() - interval '1 day') >= 10 then
+    raise exception 'Daily limit: up to 10 posts a day. Try again tomorrow.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists posts_daily_limit on public.posts;
+create trigger posts_daily_limit before insert on public.posts for each row execute function public.limit_posts();
+
+create or replace function public.limit_replies() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.replies where user_id = new.user_id and created_at > now() - interval '1 day') >= 50 then
+    raise exception 'Daily limit: up to 50 replies a day. Try again tomorrow.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists replies_daily_limit on public.replies;
+create trigger replies_daily_limit before insert on public.replies for each row execute function public.limit_replies();
+
+create or replace function public.photos_today() returns integer
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from storage.objects
+  where bucket_id = 'post-photos' and (storage.foldername(name))[1] = auth.uid()::text
+    and created_at > now() - interval '1 day'
+$$;
+revoke execute on function public.photos_today() from public, anon;
+grant execute on function public.photos_today() to authenticated;
 
 -- ---------- What the app reads ----------
 create or replace view public.board_posts with (security_invoker = true) as
@@ -172,7 +206,8 @@ on conflict (id) do update set public = excluded.public, file_size_limit = exclu
 
 drop policy if exists "post-photos: Inha users upload to their folder" on storage.objects;
 create policy "post-photos: Inha users upload to their folder" on storage.objects for insert to authenticated
-  with check (bucket_id = 'post-photos' and (storage.foldername(name))[1] = auth.uid()::text and public.is_inha());
+  with check (bucket_id = 'post-photos' and (storage.foldername(name))[1] = auth.uid()::text and public.is_inha()
+              and public.photos_today() < 30);
 drop policy if exists "post-photos: owners see their files" on storage.objects;
 create policy "post-photos: owners see their files" on storage.objects for select to authenticated
   using (bucket_id = 'post-photos' and (storage.foldername(name))[1] = auth.uid()::text);

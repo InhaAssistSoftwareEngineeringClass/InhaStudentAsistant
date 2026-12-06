@@ -20,6 +20,8 @@
  */
 (function (root) {
   var SUPABASE_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
+  // Integrity check: the browser refuses the file if the CDN ever serves different bytes.
+  var SUPABASE_SRI = "sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV";
   var BUCKET = "post-photos";
   var C = root.InhaCloud;
 
@@ -30,7 +32,7 @@
     if (root.supabase && root.supabase.createClient) return Promise.resolve();
     return new Promise(function (ok, fail) {
       var s = document.createElement("script");
-      s.src = src; s.async = true;
+      s.src = src; s.async = true; s.integrity = SUPABASE_SRI; s.crossOrigin = "anonymous";
       s.onload = function () { ok(); };
       s.onerror = function () { fail(new Error("Could not load the sign-in library. Check your internet connection.")); };
       document.head.appendChild(s);
@@ -85,6 +87,9 @@
       return Promise.all((blobs || []).map(function (b) {
         var path = me.id + "/" + uid() + ".jpg";
         return sb.storage.from(BUCKET).upload(path, b, { contentType: "image/jpeg", upsert: false }).then(function (r) {
+          if (r.error && /row-level security|violates/i.test(r.error.message || "")) {
+            throw new Error("Daily limit: up to " + C.DAILY.photos + " photos a day. Try again tomorrow.");
+          }
           check(r); paths.push(path); return path;
         });
       })).catch(function (e) {
@@ -287,6 +292,10 @@
       createPost: function (f, blobs) {
         var bad = needInha(); if (bad) return err(bad);
         if (!db().profiles[me().id]) return err("Add your name in your profile first.");
+        var d0 = db(), mine = d0.posts.filter(function (p) { return p.user_id === d0.user.id; });
+        var over = C.dailyLimit("posts", mine.map(function (p) { return p.created_at; })) ||
+          (blobs && blobs.length ? C.dailyLimit("photos", [].concat.apply([], mine.map(function (p) { return p.photos.map(function () { return p.created_at; }); })).concat(blobs.slice(1).map(function () { return Date.now(); }))) : "");
+        if (over) return err(over);
         return urls(blobs).then(function (photos) {
           var d = db();
           var p = { id: "p-" + uid(), user_id: d.user.id, category: f.category, title: f.title, body: f.body,
@@ -322,6 +331,8 @@
       addReply: function (postId, body) {
         var bad = needInha(); if (bad) return err(bad);
         var d = db(); if (!d.profiles[d.user.id]) return err("Add your name in your profile first.");
+        var overR = C.dailyLimit("replies", d.replies.filter(function (x) { return x.user_id === d.user.id; }).map(function (x) { return x.created_at; }));
+        if (overR) return err(overR);
         var r = { id: "r-" + uid(), post_id: postId, user_id: d.user.id, body: body, created_at: new Date().toISOString() };
         d.replies.push(r); put(d); return later(r);
       },

@@ -103,3 +103,15 @@ test("sync: grades are never synced, and old copies are removed from the account
   assert.equal("gpa" in m.data, false);
   assert.equal(m.changed.length, 0);
 });
+
+test("daily limits against spam: 10 posts, 50 replies, 30 photos in 24 hours", () => {
+  const now = Date.parse("2026-12-07T12:00:00Z"), h = 3600e3;
+  const recent = Array.from({ length: 9 }, (_, i) => now - i * h);
+  assert.equal(C.dailyLimit("posts", recent, now), "");
+  assert.match(C.dailyLimit("posts", recent.concat([now - 10 * h]), now), /up to 10 posts a day/);
+  // older than a day: not counted
+  assert.equal(C.dailyLimit("posts", recent.concat([now - 25 * h]), now), "");
+  assert.equal(C.dailyLimit("replies", Array(49).fill(new Date(now).toISOString()), now), "");
+  assert.match(C.dailyLimit("replies", Array(50).fill(now), now), /50 replies/);
+  assert.match(C.dailyLimit("photos", Array(30).fill(now), now), /30 photos/);
+});

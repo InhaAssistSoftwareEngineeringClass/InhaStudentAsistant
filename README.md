@@ -163,6 +163,7 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
   sign in on (the newest change wins); grades from the GPA calculator are never synced.
   Before signing in, a notice says what is kept and needs a tick (`privacy.html` has the
   details); **Delete my account** removes the profile, posts, replies, photos and synced data.
+  Against spam, each account can add at most 10 posts, 50 replies and 30 photos a day.
   Other Google accounts are refused. Runs on the team's
   free Supabase project: tables and rules in `tools/supabase-schema.sql`, tested with
   `test/db/run.sh`; setup in [docs/ACCOUNTS_SETUP.md](docs/ACCOUNTS_SETUP.md). Without it the
@@ -199,7 +200,7 @@ Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 117 unit tests: search, courses, routes, inside directions, voice, weather, campus life (attendance, deadlines, GPA), accounts and sync, walking guidance, reminders, timetable, board, data
+npm test                     # 118 unit tests: search, courses, routes, inside directions, voice, weather, campus life (attendance, deadlines, GPA), accounts and sync, walking guidance, reminders, timetable, board, data
 test/db/run.sh -U postgres   # database rules for accounts, on a local PostgreSQL (optional)
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium

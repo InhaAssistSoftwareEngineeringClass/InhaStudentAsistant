@@ -63,10 +63,12 @@ async function freshPage(opts) {
     await p.addInitScript(() => { let c; Object.defineProperty(window, "INHA_CLOUD", { configurable: true, get: () => c, set: (v) => { v.demo = true; c = v; } }); });
   } else await p.addInitScript(accountsOff);
   if (opts && opts.leaflet) {
-    // The real map library from node_modules instead of the CDN (map tiles stay blocked offline).
-    const dist = path.join(root, "node_modules", "leaflet", "dist");
-    await p.route(/leaflet\.min\.js$/, (r) => r.fulfill({ path: path.join(dist, "leaflet.js"), contentType: "text/javascript" }));
-    await p.route(/leaflet\.min\.css$/, (r) => r.fulfill({ path: path.join(dist, "leaflet.css"), contentType: "text/css" }));
+    // The real map library: exact copies of the CDN files (they must match the integrity
+    // hashes in index.html); map tiles stay blocked offline. leaflet: "tampered" serves other bytes.
+    const fx = path.join(root, "test", "fixtures", "cdn"), cors = { "Access-Control-Allow-Origin": "*" };
+    const js = opts.leaflet === "tampered" ? path.join(root, "node_modules", "leaflet", "dist", "leaflet.js") : path.join(fx, "leaflet-1.9.4.min.js");
+    await p.route(/leaflet\.min\.js$/, (r) => r.fulfill({ path: js, contentType: "text/javascript", headers: cors }));
+    await p.route(/leaflet\.min\.css$/, (r) => r.fulfill({ path: path.join(fx, "leaflet-1.9.4.min.css"), contentType: "text/css", headers: cors }));
   }
   return p;
 }
@@ -1120,6 +1122,15 @@ await check("Map library: the satellite map starts with no script errors (Leafle
   expectEq(await f.getAttribute("[data-testid=map]", "data-pinned"), "B60", "pinned building");
   expectEq(await f.isVisible("[data-testid=hdr-next]"), false, "no class, no header button");
   if (pageErrors.length > before) throw new Error("script error: " + pageErrors[before]);
+  await f.close();
+});
+
+await check("Map library: a changed copy from the CDN is refused (integrity check) and the offline sketch shows", async () => {
+  if (!fs.existsSync(path.join(root, "node_modules", "leaflet", "dist", "leaflet.js"))) { console.log("  (skipped: run npm install to get leaflet)"); return; }
+  const f = await freshPage({ leaflet: "tampered" });
+  await f.goto(url);
+  expectEq(await f.evaluate(() => typeof window.L), "undefined", "library refused");
+  expectEq(await f.evaluate(() => window.__inhaMapKind), "fallback", "map kind");
   await f.close();
 });
 
