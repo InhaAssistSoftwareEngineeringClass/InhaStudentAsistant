@@ -2,7 +2,7 @@
 (function () {
   // Build number of index.html / styles.css / scripts. If a browser cache hands us an older
   // styles.css than this script, load the matching one (otherwise new screens show unstyled).
-  var BUILD = "13";
+  var BUILD = "16";
   (function cssGuard() {
     try {
       var have = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
@@ -13,6 +13,7 @@
   })();
   var BUILDINGS = window.INHA_BUILDINGS;
   var S = window.InhaSearch;
+  var LIFE = window.InhaLife; // campus life helpers (not "L": that is Leaflet)
   var $ = function (id) { return document.getElementById(id); };
 
   var CAMPUS_CENTER = [37.4507, 126.6545];
@@ -41,8 +42,17 @@
   ] : null;
   // Short English label shown on the map, e.g. "2 · Building #2".
   function labelHtml(b) {
-    return (b.mapNo ? '<b class="no">' + b.mapNo + "</b>" : "") +
-      '<span class="nm">' + (b.mapNo ? " · " : "") + escapeHtml(b.shortEn || b.nameEn) + "</span>";
+    var code = b.sign || b.mapNo;
+    return (code ? '<b class="no">' + escapeHtml(String(code)) + "</b>" : "") +
+      '<span class="nm">' + escapeHtml(b.shortEn || b.nameEn) + "</span>";
+  }
+  // A building's sign badge (decorative: the name is always written next to it).
+  function signEl(b, extra) {
+    var s = document.createElement("span");
+    s.className = "sign" + (extra ? " " + extra : "");
+    s.setAttribute("aria-hidden", "true");
+    s.textContent = b.sign || b.mapNo || "";
+    return s;
   }
   // Set once the search UI exists; called when a building is tapped on the map.
   var onMapSelect = function () {};
@@ -91,7 +101,7 @@
       var labels = {};
       PLACED.forEach(function (b) {
         var dot = L.circleMarker([b.lat, b.lng], {
-          radius: 5, color: "#ffffff", weight: 2, fillColor: "#0b4ea2", fillOpacity: 1
+          radius: 5, color: "#ffffff", weight: 2, fillColor: "#0B2A5B", fillOpacity: 1
         }).addTo(m);
         dot.bindTooltip(labelHtml(b), {
           permanent: true, direction: "top", offset: [0, -4], className: "bldg-label", interactive: true
@@ -116,7 +126,7 @@
       }
       m.on("zoomend", toggleLabels); toggleLabels();
 
-      var NORMAL = { radius: 5, fillColor: "#0b4ea2" }, SELECTED = { radius: 9, fillColor: "#d92d20" };
+      var NORMAL = { radius: 5, fillColor: "#0B2A5B", color: "#ffffff", weight: 2 }, SELECTED = { radius: 9, fillColor: "#FFC629", color: "#0B2A5B", weight: 3 };
       var meMarker = null, accCircle = null;
       var routeLayers = [];
       return {
@@ -241,33 +251,40 @@
       // With many buildings, only the selected one gets a label so text does not overlap.
       if (!sel && PLACED.length > 8) {
         return '<circle data-building="' + b.id + '" cx="' + x(b.lng) + '" cy="' + y(b.lat) +
-          '" r="5" fill="#8a97a8" stroke="#fff" stroke-width="2"/>';
+          '" r="5" fill="#0B2A5B" stroke="#fff" stroke-width="2"/>';
       }
+      var code = escapeHtml(String(b.sign || "")), w = Math.max(20, 9 + code.length * 8);
       return '<g data-building="' + b.id + '"' + (sel ? ' data-selected="true"' : "") + ">" +
-        '<circle cx="' + x(b.lng) + '" cy="' + y(b.lat) + '" r="' + (sel ? 11 : 6) + '" fill="' +
-        (sel ? "#d92d20" : "#8a97a8") + '" stroke="#fff" stroke-width="2"/>' +
-        '<text x="' + x(b.lng) + '" y="' + (y(b.lat) - (sel ? 16 : 11)) + '" text-anchor="middle" font-size="' +
-        (sel ? 13 : 11) + '" font-weight="' + (sel ? 700 : 400) + '" fill="#1b2430">' +
+        (sel
+          ? '<rect x="' + (x(b.lng) - w / 2) + '" y="' + (y(b.lat) - 11) + '" width="' + w + '" height="22" rx="6" fill="#0B2A5B" stroke="#FFC629" stroke-width="2"/>' +
+            '<text x="' + x(b.lng) + '" y="' + (y(b.lat) + 5) + '" text-anchor="middle" font-size="14" font-weight="700" fill="#FFC629" font-family="Barlow Condensed, system-ui, sans-serif">' + code + "</text>"
+          : '<circle cx="' + x(b.lng) + '" cy="' + y(b.lat) + '" r="6" fill="#0B2A5B" stroke="#fff" stroke-width="2"/>') +
+        '<text x="' + x(b.lng) + '" y="' + (y(b.lat) - (sel ? 17 : 11)) + '" text-anchor="middle" font-size="' +
+        (sel ? 13 : 11) + '" font-weight="' + (sel ? 700 : 500) + '" fill="#13213A" paint-order="stroke" stroke="#EEF2F6" stroke-width="3">' +
         escapeHtml(b.nameEn) + "</text></g>";
     }).join("");
     var meSvg = fallbackMe ? '<circle data-me="on" cx="' + x(fallbackMe[1]).toFixed(1) + '" cy="' + y(fallbackMe[0]).toFixed(1) +
       '" r="8" fill="#1a73e8" stroke="#fff" stroke-width="3"/>' : "";
     el.innerHTML = '<svg class="fallback-map" viewBox="0 0 ' + W + " " + H +
       '" role="img" aria-label="Offline campus sketch">' +
-      '<rect width="' + W + '" height="' + H + '" fill="#e8edf2"/>' + routeSvg + dots + meSvg +
-      '<text x="8" y="' + (H - 8) + '" font-size="10" fill="#5b6676">Offline sketch — map tiles unavailable</text></svg>';
+      '<rect width="' + W + '" height="' + H + '" fill="#E4EAF1"/>' + routeSvg + dots + meSvg +
+      '<text x="8" y="' + (H - 8) + '" font-size="10" fill="#55627A">Offline sketch: map tiles unavailable</text></svg>';
   }
 
   // ---------- S1: search ----------
   $("search-form").addEventListener("submit", function (e) {
     e.preventDefault();
-    var q = $("search-input").value;
+    runSearch($("search-input").value);
+  });
+
+  // Runs a search and says what it found (the voice answer is built from this).
+  function runSearch(q) {
     clearChoices();
     hideSuggest();
 
     // A line copied from a timetable ("60주년기념관 302", "2남301") opens the room directly.
     var line = S.parseScheduleLine(q, BUILDINGS);
-    if (line) { openRoom(line.building, line.room); return; }
+    if (line) { openRoom(line.building, line.room); return { kind: "room", building: line.building, room: line.room }; }
 
     var result = S.searchBuildings(q, BUILDINGS);
     var cs = C && CD ? C.searchCourses(q, CD, 50) : [];
@@ -277,38 +294,47 @@
 
     if (result.status === "empty") {
       showMessage("Type a building, course or professor.", false);
+      return { kind: "empty" };
     } else if (result.status === "found" && !result.fuzzy) {
       selectBuilding(result.matches[0]);
+      return { kind: "building", building: result.matches[0] };
     } else if (cs.length && cs[0].by === "code") {
       // Course number: one section opens directly, several sections are listed.
       var sameCode = cs.filter(function (x) { return x.by === "code"; });
       if (sameCode.length === 1) showCourse(sameCode[0].course);
       else listCourses(sameCode.map(function (x) { return x.course; }), sameCode.length + " sections. Choose one:");
+      return { kind: "course", count: sameCode.length, course: sameCode[0].course };
     } else if (strongProf && (!strongCourse || cs[0].by === "professor")) {
       var top = ps.filter(function (x) { return x.score === ps[0].score; });
       if (top.length === 1) showProfessor(top[0].name);
       else listProfessors(top, top.length + " professors match. Choose one:");
+      return { kind: "professor", count: top.length, name: top[0].name };
     } else if (strongCourse) {
       var best = cs.filter(function (x) { return x.score >= 80; });
       if (best.length === 1) showCourse(best[0].course);
       else listCourses(best.map(function (x) { return x.course; }), best.length + " courses match. Choose one:");
+      return { kind: "course", count: best.length, course: best[0].course };
     } else if (result.status === "multiple" && !result.fuzzy) {
       showMessage(result.matches.length + " buildings match. Choose one:", false);
       showChoices(result.matches);
+      return { kind: "choices", count: result.matches.length };
     } else if (result.status === "found") {
       selectBuilding(result.matches[0]);
       showMessage("Showing " + result.matches[0].nameEn + " (closest match to “" + q.trim() + "”).", false);
+      return { kind: "building", building: result.matches[0], fuzzy: true };
     } else if (result.status === "multiple") {
       showMessage("Did you mean one of these?", false);
       showChoices(result.matches);
+      return { kind: "choices", count: result.matches.length };
     } else if (cs.length || ps.length) {
       if (cs.length) listCourses(cs.slice(0, 8).map(function (x) { return x.course; }), "Did you mean one of these courses?");
       else listProfessors(ps, "Did you mean one of these professors?");
-    } else {
-      showMessage("Unrecognized building code: “" + q.trim() + "”", true);
-      hideBuilding();
+      return { kind: "choices", count: cs.length || ps.length };
     }
-  });
+    showMessage("Unrecognized building code: “" + q.trim() + "”", true);
+    hideBuilding();
+    return { kind: "none" };
+  }
 
   // ---------- Suggestions while typing ----------
   var sugItems = [], sugActive = -1;
@@ -474,6 +500,8 @@
     map.pin(b);
     $("building-card").hidden = false;
     $("building-name").textContent = b.nameEn;
+    $("building-sign").textContent = b.sign || b.mapNo || "";
+    $("building-sign").setAttribute("data-len", String((b.sign || "").length));
     $("building-ko").textContent = b.nameKo;
     $("building-houses").textContent = b.houses || "";
     $("coord-note").textContent = {
@@ -495,6 +523,7 @@
       btn.textContent = "Data unavailable for this building";
     }
     $("directory").hidden = true;
+    $("meet-panel").hidden = true;
     setupInside(b);
 
     // Walking directions
@@ -667,6 +696,7 @@
 
   function openIndoor(b, loc, stay) {
     indoor.b = b; indoor.loc = loc; indoor.picked = false;
+    $("indoor-share-msg").hidden = true;
     roomGoal = { bid: b.id, room: loc.room };
     var map = loc.map;
     $("indoor").hidden = false;
@@ -745,7 +775,7 @@
       if (r && x.id === r.exit.id) return;
       var g = el("g", { "class": "ex ex-" + x.kind, "data-exit": x.id, role: "button", tabindex: "0" }, svg);
       el("title", {}, g).textContent = "Start from: " + x.label;
-      el("circle", { cx: x.at[0], cy: x.at[1], r: u * 1.6, fill: "#fff", stroke: x.kind === "sign" ? "#6b7280" : "#0b4ea2",
+      el("circle", { cx: x.at[0], cy: x.at[1], r: u * 1.6, fill: "#fff", stroke: x.kind === "sign" ? "#6b7280" : "#0B2A5B",
         "stroke-width": 2.5, "vector-effect": "non-scaling-stroke" }, g);
     });
     var steps = $("indoor-steps");
@@ -757,14 +787,14 @@
     var pts = r.points.map(function (p) { return p[0] + "," + p[1]; }).join(" ");
     var line = { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" };
     el("polyline", Object.assign({ points: pts, "class": "rt-casing", stroke: "#fff", "stroke-width": 9 }, line), svg);
-    el("polyline", Object.assign({ points: pts, "class": "rt-line", stroke: "#0b4ea2", "stroke-width": 5 }, line), svg);
+    el("polyline", Object.assign({ points: pts, "class": "rt-line", stroke: "#1F6FD1", "stroke-width": 5 }, line), svg);
     el("polyline", Object.assign({ points: pts, "class": "rt-flow", stroke: "#9cc3ff", "stroke-width": 2.5, "stroke-dasharray": "2 12" }, line), svg);
     el("line", Object.assign({ x1: r.door[0], y1: r.door[1], x2: r.target[0], y2: r.target[1], "class": "rt-last",
       stroke: "#d92d20", "stroke-width": 3, "stroke-dasharray": "5 5" }, line), svg);
     var dot = { stroke: "#fff", "stroke-width": 3, "vector-effect": "non-scaling-stroke" };
     // Start
     var s = el("g", { "class": "mk-start" }, svg);
-    el("circle", Object.assign({ cx: r.exit.at[0], cy: r.exit.at[1], r: u * 2.2, fill: "#0b4ea2" }, dot), s);
+    el("circle", Object.assign({ cx: r.exit.at[0], cy: r.exit.at[1], r: u * 2.2, fill: "#1F6FD1" }, dot), s);
     // Room: pulsing ring, pin, number
     var t = el("g", { "class": "mk-room" }, svg);
     el("circle", { cx: r.target[0], cy: r.target[1], r: u * 3.2, "class": "pulse", fill: "rgba(217,45,32,.18)", stroke: "#d92d20", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }, t);
@@ -1404,8 +1434,9 @@
 
   function chip(b) {
     var c = document.createElement("button");
-    c.type = "button"; c.className = "chip";
-    c.textContent = b.shortEn || b.nameEn;
+    c.type = "button"; c.className = "chip chip-bldg";
+    c.appendChild(signEl(b, "sign-xs"));
+    c.appendChild(document.createTextNode(b.shortEn || b.nameEn));
     c.setAttribute("data-id", b.id);
     c.addEventListener("click", function () { $("search-input").value = b.nameEn; selectBuilding(b); });
     return c;
@@ -1627,7 +1658,50 @@
   }
 
   // My week: classes grouped by day, Monday first, today marked.
+  // Header: the next class, one tap from the way there (room and floor map).
+  var RM = window.InhaReminders;
+  var DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var nextCls = null;
+  function updateNextClass() {
+    var btn = $("hdr-next");
+    if (!btn || !RM) return;
+    var now = new Date(), best = null, when;
+    var during = LIFE ? LIFE.classNow(classes, now) : null;
+    if (during) {
+      best = { c: during.cls };
+      when = "Now in class, until " + during.cls.end + " (" + during.left + " min left)";
+    } else {
+      classes.forEach(function (c) {
+        var d = RM.nextStart(c, now);
+        if (d && (!best || d < best.d)) best = { c: c, d: d };
+      });
+    }
+    nextCls = best && best.c;
+    if (!best) { btn.hidden = true; return; }
+    btn.classList.toggle("now", !!during);
+    if (!during) {
+      var mins = Math.round((best.d - now) / 60000);
+      var hhmm = (best.d.getHours() < 10 ? "0" : "") + best.d.getHours() + ":" + (best.d.getMinutes() < 10 ? "0" : "") + best.d.getMinutes();
+      var tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      when = mins <= 60 ? "Next class in " + Math.max(1, mins) + " min"
+        : best.d.toDateString() === now.toDateString() ? "Next class today at " + hhmm
+        : best.d.toDateString() === tomorrow.toDateString() ? "Next class tomorrow at " + hhmm
+        : "Next class " + DAY_SHORT[best.d.getDay()] + " at " + hhmm;
+    }
+    var t = best.c.place ? placeTarget(best.c.place) : null;
+    $("nc-when").textContent = when;
+    $("nc-name").textContent = best.c.name;
+    $("nc-room").textContent = best.c.place || "";
+    $("nc-sign").textContent = t ? (t.building.sign || "") : "";
+    $("nc-sign").hidden = !t;
+    btn.setAttribute("aria-label", when + ": " + best.c.name + (best.c.place ? ", " + best.c.place + ". Show the way" : ""));
+    btn.hidden = false;
+  }
+  $("hdr-next").addEventListener("click", function () { if (nextCls) goToClass(nextCls); });
+  setInterval(updateNextClass, 60000);
+
   function renderClasses() {
+    updateNextClass();
     var ul = $("class-list");
     ul.innerHTML = "";
     var today = new Date().getDay(), lastDay = null;
@@ -1676,6 +1750,7 @@
     $("week-sub").textContent = classes.length ? classes.length + " class" + (classes.length > 1 ? "es" : "") + " a week · tap one to see the room" : "Your classes, Monday to Sunday";
     renderNextClass();
     renderReminderStatus();
+    if (typeof renderDeadlines === "function" && $("dl-list")) { renderDeadlines(); renderAttendance(); }
   }
 
   // ---------- Grid view of the week ----------
@@ -1951,6 +2026,7 @@
     if (name === currentTab) return;
     var first = currentTab === null;
     currentTab = name;
+    document.body.setAttribute("data-tab", name);
     Object.keys(TAB_TAGS).forEach(function (k) {
       $("tab-" + k).hidden = k !== name;
       var b = $("tabbtn-" + k);
@@ -1973,6 +2049,7 @@
   window.addEventListener("hashchange", function () {
     var code = shareCodeFrom(location.hash);
     if (code) { openShared(code); return; }
+    if (openLinkHash(location.hash)) return;
     var t = tabFromHash(); if (t) setTab(t);
   });
   Array.prototype.forEach.call(document.querySelectorAll("button.close[data-close]"), function (b) {
@@ -2096,6 +2173,13 @@
         d.cls.start + " · " + placeLabel(d.cls.place), d.cls);
     });
     save("reminded", sent);
+    if (LIFE) {
+      LIFE.deadlineAlerts(deadlines, now.getTime(), dueSent).forEach(function (a) {
+        a.keys.forEach(function (k) { dueSent[k] = true; });
+        notify(a.text, (a.item.course ? a.item.course + ", " : "") + dueLabel(a.item.due), null);
+      });
+      save("remindedDue", dueSent);
+    }
   }
 
   function initReminders() {
@@ -2300,6 +2384,530 @@
     bdStatus("Thanks. The team will check this post; posts with several reports are hidden.");
   }
 
+  // ---------- Assignments and exams ----------
+  var deadlines = load("deadlines", []) || [];
+  var dueSent = load("remindedDue", {}) || {};
+  function courseNames() {
+    var seen = {}, out = [];
+    S.sortClasses(classes).forEach(function (c) { var k = c.name.trim(); if (k && !seen[k.toLowerCase()]) { seen[k.toLowerCase()] = 1; out.push(k); } });
+    return out;
+  }
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+  function dueLabel(ms) {
+    var d = new Date(ms);
+    return DAY_SHORT[d.getDay()] + " " + (d.getMonth() + 1) + "/" + d.getDate() + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+  function renderDeadlines() {
+    if (!LIFE || !deadlines) return;  // not set up yet during start-up
+    var sel = $("dl-course"), keep = sel.value;
+    sel.innerHTML = '<option value="">Other</option>' + courseNames().map(function (n) {
+      return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + "</option>";
+    }).join("");
+    sel.value = keep;
+    var now = Date.now(), ul = $("dl-list");
+    ul.innerHTML = "";
+    var weekAgo = now - 7 * 86400e3;
+    var shown = LIFE.sortDeadlines(deadlines).filter(function (d) { return d.due >= weekAgo || !d.done; });
+    shown = shown.filter(function (d) { return !d.done; }).concat(shown.filter(function (d) { return d.done; }));
+    shown.forEach(function (d) {
+      var cd = LIFE.countdown(d.due, now);
+      var li = document.createElement("li");
+      li.className = "dl " + (d.done ? "done" : cd.level) + (d.kind === "exam" ? " exam" : "");
+      li.setAttribute("data-id", d.id);
+      var chk = document.createElement("input");
+      chk.type = "checkbox"; chk.checked = !!d.done; chk.className = "dl-done";
+      chk.setAttribute("aria-label", "Done: " + d.title);
+      chk.addEventListener("change", function () { d.done = chk.checked; save("deadlines", deadlines); renderDeadlines(); });
+      var main = document.createElement("div"); main.className = "dl-main";
+      var t = document.createElement("span"); t.className = "dl-title"; t.textContent = d.title;
+      var tag = document.createElement("span"); tag.className = "dl-kind"; tag.textContent = d.kind === "exam" ? "Exam" : "Assignment";
+      var meta = document.createElement("span"); meta.className = "dl-meta";
+      meta.textContent = (d.course ? d.course + ", " : "") + dueLabel(d.due);
+      main.appendChild(tag); main.appendChild(t); main.appendChild(meta);
+      var when = document.createElement("span"); when.className = "dl-when"; when.textContent = d.done ? "Done" : cd.text;
+      var del = document.createElement("button");
+      del.type = "button"; del.className = "class-del"; del.textContent = "✕";
+      del.setAttribute("aria-label", "Delete " + d.title);
+      del.addEventListener("click", function () {
+        deadlines = deadlines.filter(function (x) { return x.id !== d.id; }); save("deadlines", deadlines); renderDeadlines();
+      });
+      li.appendChild(chk); li.appendChild(main); li.appendChild(when); li.appendChild(del);
+      ul.appendChild(li);
+    });
+    $("dl-empty").hidden = shown.length > 0;
+  }
+  (function () {
+    var t = new Date(Date.now() + 7 * 86400e3);
+    $("dl-date").value = t.getFullYear() + "-" + pad2(t.getMonth() + 1) + "-" + pad2(t.getDate());
+  })();
+  $("dl-kind").addEventListener("change", function () {
+    if ($("dl-kind").value === "exam" && $("dl-time").value === "23:59") $("dl-time").value = "09:00";
+    if ($("dl-kind").value === "assignment" && $("dl-time").value === "09:00") $("dl-time").value = "23:59";
+  });
+  $("dl-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var title = $("dl-title").value.trim(), date = $("dl-date").value, time = $("dl-time").value || "23:59";
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date), h = /^(\d{2}):(\d{2})$/.exec(time);
+    if (!title || !m || !h) { $("dl-error").textContent = "Write what is due and pick a date and time."; $("dl-error").hidden = false; return; }
+    var due = new Date(+m[1], +m[2] - 1, +m[3], +h[1], +h[2]).getTime();
+    $("dl-error").hidden = true;
+    deadlines.push({ id: "d" + Date.now().toString(36), title: title, kind: $("dl-kind").value, course: $("dl-course").value, due: due, done: false });
+    save("deadlines", deadlines);
+    $("dl-title").value = "";
+    renderDeadlines();
+  });
+  setInterval(renderDeadlines, 60000);
+
+  // ---------- Attendance: absences per course against the 1/4 rule ----------
+  var absences = load("absences", {}) || {};
+  var semWeeks = load("semWeeks", 16) || 16;
+  $("att-weeks").value = String(semWeeks);
+  $("att-weeks").addEventListener("change", function () { semWeeks = parseInt($("att-weeks").value, 10) || 16; save("semWeeks", semWeeks); renderAttendance(); });
+  function renderAttendance() {
+    if (!LIFE || !absences) return;
+    var ul = $("att-list");
+    ul.innerHTML = "";
+    var byName = {};
+    S.sortClasses(classes).forEach(function (c) {
+      var k = c.name.trim().toLowerCase();
+      (byName[k] = byName[k] || { name: c.name.trim(), days: [] }).days.push(DAY_SHORT[c.day]);
+    });
+    Object.keys(byName).forEach(function (k) {
+      var g = byName[k], n = absences[k] || 0;
+      var st = LIFE.attendance(n, semWeeks * g.days.length);
+      var li = document.createElement("li");
+      li.className = "att " + st.level;
+      li.setAttribute("data-course", g.name);
+      var info = document.createElement("div"); info.className = "att-info";
+      var nm = document.createElement("span"); nm.className = "att-name"; nm.textContent = g.name;
+      var meta = document.createElement("span"); meta.className = "att-status";
+      meta.textContent = "Missed " + n + " of " + st.total + " (" + g.days.join(", ") + "). " + st.text;
+      info.appendChild(nm); info.appendChild(meta);
+      var ctr = document.createElement("div"); ctr.className = "att-ctr";
+      var minus = document.createElement("button"); minus.type = "button"; minus.className = "secondary"; minus.textContent = "−";
+      minus.setAttribute("aria-label", "One absence less in " + g.name);
+      var num = document.createElement("span"); num.className = "att-num"; num.textContent = String(n);
+      var plus = document.createElement("button"); plus.type = "button"; plus.className = "secondary"; plus.textContent = "+";
+      plus.setAttribute("aria-label", "Add an absence in " + g.name);
+      minus.disabled = n === 0;
+      minus.addEventListener("click", function () { absences[k] = Math.max(0, n - 1); save("absences", absences); renderAttendance(); });
+      plus.addEventListener("click", function () { absences[k] = n + 1; save("absences", absences); renderAttendance(); });
+      ctr.appendChild(minus); ctr.appendChild(num); ctr.appendChild(plus);
+      li.appendChild(info); li.appendChild(ctr);
+      ul.appendChild(li);
+    });
+    $("att-empty").hidden = Object.keys(byName).length > 0;
+  }
+
+  // ---------- GPA calculator (4.5 scale) ----------
+  var gpaState = load("gpa", null) || { rows: [], prev: { credits: "", gpa: "" } };
+  var GRADE_LIST = ["A+", "A0", "B+", "B0", "C+", "C0", "D+", "D0", "F", "P"];
+  function saveGpa() { save("gpa", gpaState); }
+  function renderGpaResult() {
+    var r = LIFE.gpa(gpaState.rows, gpaState.prev);
+    var out = r.gpa === null ? "Add your courses with credits and grades." :
+      "This semester: " + r.gpa.toFixed(2) + " (" + r.gpaCredits + " credits)";
+    if (r.overall != null) out += ". Overall: " + r.overall.toFixed(2) + " (" + r.overallCredits + " credits)";
+    $("gpa-result").textContent = out + (r.gpa === null ? "" : ".");
+  }
+  function renderGpa() {
+    if (!LIFE) return;
+    var ul = $("gpa-rows");
+    ul.innerHTML = "";
+    if (!gpaState.rows.length) gpaState.rows.push({ name: "", credits: 3, grade: "" });
+    gpaState.rows.forEach(function (row, i) {
+      var li = document.createElement("li"); li.className = "gpa-row";
+      var name = document.createElement("input");
+      name.value = row.name || ""; name.placeholder = "Course"; name.maxLength = 60;
+      name.setAttribute("aria-label", "Course " + (i + 1));
+      name.addEventListener("input", function () { row.name = name.value; saveGpa(); });
+      var cr = document.createElement("select");
+      cr.setAttribute("aria-label", "Credits for course " + (i + 1));
+      [1, 2, 3, 4].forEach(function (c) { var o = document.createElement("option"); o.value = c; o.textContent = c; cr.appendChild(o); });
+      cr.value = String(row.credits || 3);
+      cr.addEventListener("change", function () { row.credits = Number(cr.value); saveGpa(); renderGpaResult(); });
+      var gr = document.createElement("select");
+      gr.setAttribute("aria-label", "Grade for course " + (i + 1));
+      gr.innerHTML = '<option value="">–</option>' + GRADE_LIST.map(function (g) { return '<option value="' + g + '">' + g + "</option>"; }).join("");
+      gr.value = row.grade || "";
+      gr.addEventListener("change", function () { row.grade = gr.value; saveGpa(); renderGpaResult(); });
+      var del = document.createElement("button");
+      del.type = "button"; del.className = "class-del"; del.textContent = "✕";
+      del.setAttribute("aria-label", "Remove course " + (i + 1));
+      del.addEventListener("click", function () { gpaState.rows.splice(i, 1); saveGpa(); renderGpa(); });
+      li.appendChild(name); li.appendChild(cr); li.appendChild(gr); li.appendChild(del);
+      ul.appendChild(li);
+    });
+    $("gpa-prev-credits").value = gpaState.prev.credits;
+    $("gpa-prev-gpa").value = gpaState.prev.gpa;
+    renderGpaResult();
+  }
+  $("gpa-add").addEventListener("click", function () { gpaState.rows.push({ name: "", credits: 3, grade: "" }); saveGpa(); renderGpa(); });
+  $("gpa-fill").addEventListener("click", function () {
+    var have = {};
+    gpaState.rows = gpaState.rows.filter(function (r) { return (r.name || "").trim() || r.grade; });
+    gpaState.rows.forEach(function (r) { have[(r.name || "").trim().toLowerCase()] = 1; });
+    courseNames().forEach(function (n) { if (!have[n.toLowerCase()]) gpaState.rows.push({ name: n, credits: 3, grade: "" }); });
+    saveGpa(); renderGpa();
+  });
+  ["gpa-prev-credits", "gpa-prev-gpa"].forEach(function (id) {
+    $(id).addEventListener("input", function () {
+      gpaState.prev = { credits: $("gpa-prev-credits").value, gpa: $("gpa-prev-gpa").value };
+      saveGpa(); renderGpaResult();
+    });
+  });
+
+  // ---------- "Meet me here": a link that opens a building or room with the way there ----------
+  function meetLink(b, room) { return location.href.split("#")[0] + LIFE.meetHash(b.id, room); }
+  function meetText(b, room) {
+    return "Meet me at " + (room ? "room " + room + ", " : "") + b.nameEn + " (" + b.nameKo.replace(/\s*\(.*\)$/, "") + ").";
+  }
+  function copyText(text, done) {
+    try { navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); }
+    catch (e) { done(false); }
+  }
+  function shareMeet(b, room, onFallback) {
+    var url = meetLink(b, room), text = meetText(b, room);
+    window.__inhaMeet = { url: url, text: text }; // read by e2e tests
+    if (navigator.share) {
+      navigator.share({ title: "InhaAssist", text: text, url: url }).catch(function () { onFallback(url, text); });
+      return;
+    }
+    onFallback(url, text);
+  }
+  $("meet-btn").addEventListener("click", function () {
+    if (!current) return;
+    var room = !$("indoor").hidden && indoor.b === current && indoor.loc ? indoor.loc.room : null;
+    shareMeet(current, room, function (url, text) {
+      $("meet-text").textContent = text;
+      $("meet-link").value = url;
+      $("meet-panel").hidden = false;
+      copyText(text + " " + url, function (ok) { $("meet-copy").textContent = ok ? "Copied" : "Copy"; });
+    });
+  });
+  $("meet-copy").addEventListener("click", function () {
+    var inp = $("meet-link"), b = $("meet-copy");
+    copyText($("meet-text").textContent + " " + inp.value, function (ok) {
+      if (!ok) inp.select();
+      b.textContent = ok ? "Copied" : "Select + copy";
+      setTimeout(function () { b.textContent = "Copy"; }, 1500);
+    });
+  });
+  $("indoor-share").addEventListener("click", function () {
+    if (!indoor.b || !indoor.loc) return;
+    var msg = $("indoor-share-msg");
+    shareMeet(indoor.b, indoor.loc.room, function (url, text) {
+      copyText(text + " " + url, function (ok) {
+        msg.textContent = ok ? "Link copied. Paste it in KakaoTalk or a message: " + url : "Send this link: " + url;
+        msg.hidden = false;
+      });
+    });
+  });
+
+  // A link opened on this phone: "#meet=B6/326" (from a friend) or "#b=B6" (from a door sign)
+  function openLinkHash(hash) {
+    if (!LIFE) return false;
+    var meet = LIFE.parseMeet(hash), bid = LIFE.parseBuildingHash(hash);
+    var b = byId(meet ? meet.id : bid);
+    if (!b) return false;
+    $("search-input").value = meet && meet.room ? meet.room : b.nameEn;
+    if (meet && meet.room) {
+      openRoom(b, meet.room);
+      showMessage("Your friend is waiting at room " + meet.room + ", " + b.nameEn + ". The way inside is below; tap Show route to walk there.", false);
+    } else if (meet) {
+      selectBuilding(b);
+      showMessage("Your friend is waiting at " + b.nameEn + ". Tap Show route to walk there.", false);
+    } else {
+      selectBuilding(b);
+      showMessage("This is " + b.nameEn + ". Pick a floor and a room below to see the way inside.", false);
+      if (!$("inside").hidden) scrollToEl($("inside"));
+    }
+    return true;
+  }
+
+  // ---------- Door sign: a printable poster with a QR code ----------
+  function openPoster(b) {
+    var url = location.href.split("#")[0] + LIFE.buildingHash(b.id);
+    window.__inhaPoster = url; // read by e2e tests
+    $("poster-sign").textContent = b.sign || "";
+    $("poster-sign").setAttribute("data-len", String((b.sign || "").length));
+    $("poster-name").textContent = b.nameEn;
+    $("poster-ko").textContent = b.nameKo;
+    var floors = IN && ID ? IN.floorsOf(ID, b.id) : [];
+    $("poster-floors").textContent = floors.length ? "Floor maps with the way to every room, floors " + floors[0] + "–" + floors[floors.length - 1]
+      : S.hasDirectory(b) ? "Rooms on every floor and walking directions" : "Walking directions on campus";
+    $("poster-url").textContent = url.replace(/^https?:\/\//, "");
+    var local = /^(file:|http:\/\/(localhost|127\.|10\.|192\.168\.|172\.))/.test(location.href);
+    $("poster-warn").textContent = "This QR code opens the copy on this computer. Print the sign from the online version of InhaAssist so any phone can open it.";
+    $("poster-warn").hidden = !local;
+    var qr = $("poster-qr");
+    qr.innerHTML = "";
+    loadQr(function (ok) {
+      if (!ok) { qr.textContent = "QR code needs the internet once. Link: " + url; return; }
+      try { new window.QRCode(qr, { text: url, width: 240, height: 240, correctLevel: window.QRCode.CorrectLevel.M }); }
+      catch (e) { qr.textContent = url; }
+    });
+    $("poster").hidden = false;
+    document.body.classList.add("poster-open");
+    $("poster-close").focus();
+  }
+  function closePoster() { $("poster").hidden = true; document.body.classList.remove("poster-open"); }
+  $("sign-btn").addEventListener("click", function () { if (current) openPoster(current); });
+  $("poster-close").addEventListener("click", closePoster);
+  $("poster-print").addEventListener("click", function () { try { window.print(); } catch (e) {} });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("poster").hidden) closePoster(); });
+
+  // ---------- Display: colours (light / dark / like my phone) and text size ----------
+  var theme = load("theme", "auto"), textSize = load("textSize", "normal");
+  var darkMq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  function applyDisplay() {
+    var dark = theme === "dark" || (theme === "auto" && darkMq && darkMq.matches);
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    if (textSize === "large") document.documentElement.setAttribute("data-text", "large");
+    else document.documentElement.removeAttribute("data-text");
+    Array.prototype.forEach.call(document.querySelectorAll("#settings [data-theme]"), function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-theme") === theme ? "true" : "false");
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("#settings [data-text]"), function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-text") === textSize ? "true" : "false");
+    });
+    if (indoor && indoor.loc && !$("indoor").hidden) drawIndoor();
+  }
+  if (darkMq && darkMq.addEventListener) darkMq.addEventListener("change", function () { if (theme === "auto") applyDisplay(); });
+  $("settings").addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("button[data-theme],button[data-text]") : null;
+    if (e.target === $("settings")) { closeSheet("settings"); return; }
+    if (!t) return;
+    if (t.hasAttribute("data-theme")) { theme = t.getAttribute("data-theme"); save("theme", theme); }
+    else { textSize = t.getAttribute("data-text"); save("textSize", textSize); }
+    applyDisplay();
+  });
+  var sheetReturn = null;
+  function openSheet(id, focusId) {
+    sheetReturn = document.activeElement;
+    $(id).hidden = false;
+    document.body.classList.add("poster-open");
+    var f = focusId ? $(focusId) : $(id).querySelector("button");
+    if (f) f.focus();
+  }
+  function closeSheet(id) {
+    $(id).hidden = true;
+    document.body.classList.remove("poster-open");
+    if (sheetReturn && sheetReturn.focus) sheetReturn.focus();
+  }
+  $("settings-btn").addEventListener("click", function () { applyDisplay(); openSheet("settings"); });
+  $("settings-close").addEventListener("click", function () { closeSheet("settings"); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (!$("settings").hidden) closeSheet("settings");
+    else if (!$("tour").hidden) finishTour();
+  });
+  applyDisplay();
+
+  // ---------- First-time tour: three short screens ----------
+  var TOUR = [
+    { title: "Find any place on campus",
+      text: "Type a building or a room from your timetable, like 6-326 or 60주년기념관 302. Or tap the microphone and ask: “Where is 6-326?”",
+      art: function (el) {
+        el.innerHTML = '<div class="tour-signs"><span class="sign">6</span><span class="sign">60</span><span class="sign">M</span><span class="sign">L</span><span class="sign">7</span></div>' +
+          '<div class="tour-search"><span>Where is 6-326?</span><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></div>';
+      } },
+    { title: "Find the room inside",
+      text: "For rooms in 6호관, 9호관, 7호관 and the M Building, you see that floor's escape-plan sign with the way from the stairs to your room.",
+      art: function (el) {
+        el.innerHTML = "";
+        var loc = IN && ID ? IN.locate(ID, "B6", "326") : null;
+        if (!loc) return;
+        var map = loc.map, r = IN.route(map, "sW", loc.point);
+        var box = document.createElement("div"); box.className = "tour-map";
+        var inner = document.createElement("div"); inner.className = "tour-map-in";
+        var img = document.createElement("img"); img.src = map.img; img.alt = "";
+        inner.appendChild(img);
+        var pts = r.points.map(function (p) { return p[0] + "," + p[1]; }).join(" ");
+        inner.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 ' + map.w + " " + map.h + '"><polyline points="' + pts +
+          '" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polyline points="' + pts +
+          '" fill="none" stroke="#1F6FD1" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="' +
+          r.target[0] + '" cy="' + r.target[1] + '" r="14" fill="#d92d20" stroke="#fff" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>');
+        box.appendChild(inner); el.appendChild(box);
+        // zoom in on the route
+        var xs = r.points.map(function (p) { return p[0]; }).concat([r.target[0]]), ys = r.points.map(function (p) { return p[1]; }).concat([r.target[1]]);
+        var cx = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2 / map.w, cy = (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2 / map.h;
+        inner.style.transform = "translate(" + (-cx * 100).toFixed(1) + "%," + (-cy * 100).toFixed(1) + "%)";
+      } },
+    { title: "Your week in one place",
+      text: "Add your classes. The header shows your next class, and the Schedule tab has reminders, assignments and exams, attendance and a GPA calculator.",
+      art: function (el) {
+        el.innerHTML = '<div class="tour-chip"><span class="nc-label">Next class in 25 min</span><span class="nc-main"><span class="sign">6</span><span class="nc-name">Software Programming</span></span><span class="nc-room">6-326</span></div>' +
+          '<ul class="tour-mini"><li><b>in 5 h</b> Report 2</li><li><b>1 more</b> absence allowed</li><li><b>4.10</b> GPA this semester</li></ul>';
+      } }
+  ];
+  var tourStep = 0;
+  function showTourStep(i) {
+    tourStep = i;
+    var st = TOUR[i];
+    $("tour-title").textContent = st.title;
+    $("tour-text").textContent = st.text;
+    st.art($("tour-art"));
+    Array.prototype.forEach.call($("tour-dots").children, function (d, k) { d.className = k === i ? "on" : ""; });
+    $("tour-next").textContent = i === TOUR.length - 1 ? "Start" : "Next";
+    $("tour-skip").hidden = i === TOUR.length - 1;
+  }
+  function startTour() { showTourStep(0); openSheet("tour", "tour-next"); }
+  function finishTour() { save("toured", true); closeSheet("tour"); }
+  $("tour-next").addEventListener("click", function () { if (tourStep < TOUR.length - 1) showTourStep(tourStep + 1); else finishTour(); });
+  $("tour-skip").addEventListener("click", finishTour);
+  $("tour-again").addEventListener("click", function () { closeSheet("settings"); startTour(); });
+
+  // ---------- Voice search: "Where is 6-326?" ----------
+  var VQ = window.InhaVoice;
+  var Recog = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var recog = null;
+  window.__inhaVoice = { said: [], hear: function (t) { return handleVoice(t); } }; // tests: run a sentence without a microphone
+  if (VQ && Recog) $("mic-btn").hidden = false;
+
+  function sayAnswer(text) {
+    window.__inhaVoice.said.push(text);
+    if (!canSpeak()) return;
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US";
+      speechSynthesis.speak(u);
+    } catch (e) { /* no voice on this device */ }
+  }
+
+  function answerFor(out) {
+    if (out.kind === "room") {
+      var bn = out.building.shortEn || out.building.nameEn;
+      var loc = IN && ID ? IN.locate(ID, out.building.id, out.room) : null;
+      if (loc) return "Room " + loc.room + " is in " + bn + ", on the " + IN.ordinal(loc.floor) + " floor. The way from the stairs is on the screen.";
+      var msg = $("message").textContent;
+      return /^Room /.test(msg) ? msg : "Here is " + bn + ". Room " + out.room + " is not on our room list yet.";
+    }
+    if (out.kind === "building") return "Here is " + out.building.nameEn + (out.fuzzy ? ", the closest match." : ".") + " Tap Show route to walk there.";
+    if (out.kind === "course") return out.count === 1 ? "Here is " + out.course.title + "." : out.count + " courses match. Pick one on the screen.";
+    if (out.kind === "professor") return out.count === 1 ? "Here are " + out.name + "'s courses." : out.count + " professors match. Pick one on the screen.";
+    if (out.kind === "choices") return "I found a few matches. Pick one on the screen.";
+    if (out.kind === "needBuilding") return "Which building is room " + out.room + " in? Try saying: where is 6 dash " + out.room + ".";
+    return "I could not find that. Try a building or a room, like: where is 6 dash 3 2 6.";
+  }
+
+  function handleVoice(text) {
+    var q = VQ.voiceQuery(text), room = VQ.roomOnly(q), out;
+    if (room && current) {                       // "room 326" means a room in the building on screen
+      $("search-input").value = (current.sign && /^\d/.test(current.sign) ? current.sign + "-" : "") + room;
+      openRoom(current, room);
+      out = { kind: "room", building: current, room: room };
+    } else if (room) {
+      $("search-input").value = q;
+      showMessage("Which building? Say the building too, like “Where is 6-" + room + "?”", false);
+      out = { kind: "needBuilding", room: room };
+    } else {
+      $("search-input").value = q;
+      out = runSearch(q);
+    }
+    var answer = answerFor(out);
+    sayAnswer(answer);
+    return { query: q, kind: out.kind, answer: answer };
+  }
+
+  function micState(on) {
+    var b = $("mic-btn");
+    b.classList.toggle("listening", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.setAttribute("aria-label", on ? "Stop listening" : "Search by voice");
+  }
+
+  $("mic-btn").addEventListener("click", function () {
+    if (recog) { recog.stop(); return; }
+    if (window.isSecureContext === false) {
+      showMessage("Voice search works on the online (https) version of InhaAssist, or on this computer at localhost.", true);
+      return;
+    }
+    var r;
+    try { r = new Recog(); } catch (e) { showMessage("Voice search is not available in this browser. Try Chrome.", true); return; }
+    r.lang = /^ko/i.test(navigator.language || "") ? "ko-KR" : "en-US";
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+    var heard = "", failed = false;
+    r.onstart = function () {
+      micState(true);
+      clearChoices(); hideSuggest();
+      showMessage("Listening… say a building or room, like “Where is 6-326?”", false);
+    };
+    r.onresult = function (e) {
+      var t = "";
+      for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+      $("search-input").value = t;
+      if (e.results[e.results.length - 1].isFinal) heard = t;
+    };
+    r.onerror = function (e) {
+      failed = true;
+      var why = {
+        "not-allowed": "Allow the microphone for this site to search by voice.",
+        "service-not-allowed": "Allow the microphone for this site to search by voice.",
+        "no-speech": "I didn't hear anything. Tap the microphone and try again.",
+        "audio-capture": "No microphone found.",
+        "network": "Voice search needs an internet connection."
+      }[e.error] || "Voice search stopped. Tap the microphone to try again.";
+      if (e.error !== "aborted") showMessage(why, e.error !== "no-speech");
+    };
+    r.onend = function () {
+      recog = null; micState(false);
+      if (heard) handleVoice(heard);
+      else if (!failed) showMessage("I didn't hear anything. Tap the microphone and try again.", false);
+    };
+    recog = r;
+    try { r.start(); } catch (e) { recog = null; micState(false); }
+  });
+
+  // ---------- Weather on campus (header): Open-Meteo, no key needed ----------
+  var WX = window.InhaWeather;
+  var CLOUD_UP = '<path d="M7 15.5h10.5a3.8 3.8 0 0 0 .4-7.6A5.8 5.8 0 0 0 6.6 9 3.3 3.3 0 0 0 7 15.5z"/>';
+  var WX_ICONS = {
+    clear: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+    moon: '<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/>',
+    partly: '<circle cx="8.5" cy="8.5" r="3"/><path d="M8.5 2.5v1.3M2.5 8.5h1.3M4.3 4.3l.9.9M12.7 4.3l-.9.9"/><path d="M9.5 20h8.5a3.3 3.3 0 0 0 .3-6.6 4.8 4.8 0 0 0-9.2 1A2.9 2.9 0 0 0 9.5 20z"/>',
+    cloud: '<path d="M7 19h10.5a4 4 0 0 0 .4-7.98A6 6 0 0 0 6.3 12.1 3.5 3.5 0 0 0 7 19z"/>',
+    fog: '<path d="M4 8h16M3 12h18M5 16h14M8 20h8"/>',
+    rain: CLOUD_UP + '<path d="M9 18.5l-1 2.5M13 18.5l-1 2.5M17 18.5l-1 2.5"/>',
+    snow: CLOUD_UP + '<path d="M9 19h.01M12 21h.01M15 19h.01" stroke-width="3"/>',
+    storm: CLOUD_UP + '<path d="M12.5 16l-2 3h3l-2 3"/>'
+  };
+  function clockOf(ms) { var d = new Date(ms); return (d.getHours() < 10 ? "0" : "") + d.getHours() + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes(); }
+
+  function showWeather(data, at) {
+    var w = WX && WX.summarize(data, new Date());
+    if (!w) return;
+    var old = Date.now() - at > 3600e3;
+    $("wx-icon").innerHTML = WX_ICONS[w.night && w.kind === "clear" ? "moon" : w.kind] || WX_ICONS.cloud;
+    $("wx-temp").textContent = w.temp + "°";
+    var label = "Weather at Inha: " + w.temp + " degrees, " + w.label.toLowerCase() + (old ? ", as of " + clockOf(at) : "");
+    $("wx").setAttribute("aria-label", label);
+    $("wx").title = label;
+    $("wx").hidden = false;
+    $("wx-tip").textContent = w.tip ? w.tip + (old ? " (forecast from " + clockOf(at) + ")" : "") : "";
+    $("wx-tip").setAttribute("data-kind", w.tipKind || "");
+    $("wx-tip").hidden = !w.tip;
+  }
+
+  function loadWeather() {
+    if (!WX) return;
+    var cached = load("weather", null);
+    if (cached && cached.data && Date.now() - cached.at < 6 * 3600e3) showWeather(cached.data, cached.at);
+    if (cached && Date.now() - cached.at < 20 * 60e3) return;   // fresh enough
+    if (!window.fetch || navigator.onLine === false) return;
+    fetch(WX.URL).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || !d.current) return;
+      var at = Date.now();
+      save("weather", { at: at, data: d });
+      showWeather(d, at);
+    }).catch(function () { /* offline: keep the last forecast */ });
+  }
+  loadWeather();
+  setInterval(loadWeather, 30 * 60e3);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) loadWeather(); });
+
   // ---------- helpers ----------
   function showMessage(text, isError) {
     var m = $("message");
@@ -2313,8 +2921,11 @@
     list.forEach(function (b) {
       var li = document.createElement("li");
       var btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = b.nameEn + " · " + b.nameKo;
+      btn.type = "button"; btn.className = "choice-bldg";
+      btn.appendChild(signEl(b));
+      var nm = document.createElement("span"); nm.className = "t"; nm.textContent = b.nameEn;
+      var ko = document.createElement("span"); ko.className = "d"; ko.textContent = b.nameKo;
+      btn.appendChild(nm); btn.appendChild(ko);
       btn.addEventListener("click", function () { selectBuilding(b); });
       li.appendChild(btn);
       ul.appendChild(li);
@@ -2356,8 +2967,11 @@
   } else { $("tabbtn-courses").hidden = true; }
   if (classes.length) $("classes-panel").open = false;
   setWeekView(weekView);
+  renderDeadlines(); renderAttendance(); renderGpa();
   var startCode = shareCodeFrom(location.hash);
-  if (!(startCode && openShared(startCode))) setTab(tabFromHash() || "campus", true);
+  var deepLink = !!startCode || /^#(meet|b)=/.test(location.hash || "");
+  if (!(startCode && openShared(startCode)) && !openLinkHash(location.hash)) setTab(tabFromHash() || "campus", true);
+  if (!load("toured", false) && !deepLink) startTour();  // first visit (not when opening a friend's link)
   initReminders();
   window.__inhaMapKind = map.kind; // read by e2e tests
 })();
