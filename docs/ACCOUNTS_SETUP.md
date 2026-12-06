@@ -44,14 +44,14 @@ In the Google Cloud console (console.cloud.google.com):
 
 1. Create a project `InhaAssist`.
 2. **Google Auth Platform → Branding**: app name `InhaAssist`, support email = the team address,
-   home page `https://jiki007.github.io/InhaStudentAsistant/`, privacy policy
-   `https://jiki007.github.io/InhaStudentAsistant/privacy.html`, **Authorized domains**:
-   `jiki007.github.io` and `<project-ref>.supabase.co` (plain `supabase.co` is refused).
+   home page `https://inhaassistsoftwareengineeringclass.github.io/InhaStudentAsistant/`, privacy policy
+   `https://inhaassistsoftwareengineeringclass.github.io/InhaStudentAsistant/privacy.html`, **Authorized domains**:
+   `inhaassistsoftwareengineeringclass.github.io` and `<project-ref>.supabase.co` (plain `supabase.co` is refused).
 3. **Audience**: User type **External**, then **Publish app** (status *In production*). Only the
    basic scopes (email, profile) are used, so Google does not need to review the app, and any
    Inha student can sign in.
 4. **Clients → Create client** → **Web application**, name `InhaAssist web`:
-   - Authorized JavaScript origins: `https://jiki007.github.io` and `http://localhost:8000`
+   - Authorized JavaScript origins: `https://inhaassistsoftwareengineeringclass.github.io` and `http://localhost:8000`
    - Authorized redirect URIs: `https://<project-ref>.supabase.co/auth/v1/callback`
      (copy it from Supabase → Authentication → Sign In / Providers → Google → *Callback URL*)
 5. Copy the **Client ID** and the **Client secret**. Google shows the secret only once; if it is
@@ -62,8 +62,8 @@ In Supabase:
 6. **Authentication → Sign In / Providers → Google**: turn it on, paste the Client ID and the
    Client secret, **Save**. (The secret stays in Supabase; it never goes into the app.)
 7. **Authentication → URL Configuration**:
-   - Site URL: `https://jiki007.github.io/InhaStudentAsistant/`
-   - Redirect URLs: `https://jiki007.github.io/InhaStudentAsistant/**` and `http://localhost:8000/**`
+   - Site URL: `https://inhaassistsoftwareengineeringclass.github.io/InhaStudentAsistant/`
+   - Redirect URLs: `https://inhaassistsoftwareengineeringclass.github.io/InhaStudentAsistant/**` and `http://localhost:8000/**`
 
 ## 3. Connect the app
 
