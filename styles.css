@@ -26,7 +26,7 @@
   --tabbar-h: 64px;
   --font: "Barlow", system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
   --font-sign: "Barlow Condensed", "Barlow", system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-  --build: 14;           /* must match BUILD in src/app.js (stale-stylesheet guard) */
+  --build: 15;           /* must match BUILD in src/app.js (stale-stylesheet guard) */
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; } /* elements below set display, which would override hidden */
@@ -657,3 +657,30 @@ button.secondary, .star, .btn-link { border-color: var(--navy); color: var(--nav
   .brand-pin { animation: none; }
   .tabbar button svg { transition: none; }
 }
+
+/* Weather on campus (header) */
+.wx {
+  margin-left: auto; flex: none; display: flex; align-items: center; gap: 4px;
+  padding: 4px 11px 4px 7px; border-radius: 999px; background: rgba(255,255,255,.09); color: #fff;
+}
+.wx-icon { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.wx-temp { font: 700 1.3rem/1 var(--font-sign); }
+.wx-tip {
+  margin: 10px 0 0; padding: 7px 11px; border-radius: 10px; background: rgba(255,255,255,.09);
+  font-size: .9rem; font-weight: 600; color: #fff;
+}
+
+/* Voice search: microphone inside the search box */
+.search .search-box > input[type="search"] { padding-right: 48px; }
+.mic {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--navy);
+}
+.mic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mic:hover { background: var(--tint); }
+.mic.listening { background: var(--navy); color: var(--signal); box-shadow: 0 0 0 0 rgba(11,42,91,.45); animation: mic-pulse 1.2s ease-out infinite; }
+@keyframes mic-pulse { to { box-shadow: 0 0 0 12px rgba(11,42,91,0); } }
+@media (prefers-reduced-motion: reduce) { .mic.listening { animation: none; } }
+input, select, textarea { font-family: var(--font); }

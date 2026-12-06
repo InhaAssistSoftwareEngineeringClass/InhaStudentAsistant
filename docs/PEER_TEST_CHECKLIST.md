@@ -49,6 +49,8 @@ Tester for Tuymurod's features: **Zikrilloh** · Date: ______ · Device/browser:
 | T15 | Check on site | Stand at the stairs in 6.9호관 3F, follow the steps to a room | You reach the right door; note any wrong turn or wrong room position | |
 | T16 | Arrive → rooms | Search `6-326` → From: Main Building → Show route → Preview the walk | On arrival: "Room 326 is on the 3rd floor…", **Way to 326** opens the floor map | |
 | T17 | Next class in the header | Add a class (Schedule), then open Campus | Header: "Next class …" with the building sign; tap → building / room opens | |
+| T18 | Voice search | Chrome on the https version: tap 🎤, say “Where is six three two six?” | Room 326 opens with the route inside; the phone says “Room 326 is in Building #6, on the 3rd floor…” | |
+| T19 | Weather tip | Open the app on a day with rain in the forecast | Header shows the temperature and “Rain at … : take an umbrella”; compare with a weather app | |
 
 ## Problems found and fixes
 

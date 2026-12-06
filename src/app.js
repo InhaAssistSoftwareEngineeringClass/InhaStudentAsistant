@@ -2,7 +2,7 @@
 (function () {
   // Build number of index.html / styles.css / scripts. If a browser cache hands us an older
   // styles.css than this script, load the matching one (otherwise new screens show unstyled).
-  var BUILD = "14";
+  var BUILD = "15";
   (function cssGuard() {
     try {
       var have = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
@@ -273,13 +273,17 @@
   // ---------- S1: search ----------
   $("search-form").addEventListener("submit", function (e) {
     e.preventDefault();
-    var q = $("search-input").value;
+    runSearch($("search-input").value);
+  });
+
+  // Runs a search and says what it found (the voice answer is built from this).
+  function runSearch(q) {
     clearChoices();
     hideSuggest();
 
     // A line copied from a timetable ("60주년기념관 302", "2남301") opens the room directly.
     var line = S.parseScheduleLine(q, BUILDINGS);
-    if (line) { openRoom(line.building, line.room); return; }
+    if (line) { openRoom(line.building, line.room); return { kind: "room", building: line.building, room: line.room }; }
 
     var result = S.searchBuildings(q, BUILDINGS);
     var cs = C && CD ? C.searchCourses(q, CD, 50) : [];
@@ -289,38 +293,47 @@
 
     if (result.status === "empty") {
       showMessage("Type a building, course or professor.", false);
+      return { kind: "empty" };
     } else if (result.status === "found" && !result.fuzzy) {
       selectBuilding(result.matches[0]);
+      return { kind: "building", building: result.matches[0] };
     } else if (cs.length && cs[0].by === "code") {
       // Course number: one section opens directly, several sections are listed.
       var sameCode = cs.filter(function (x) { return x.by === "code"; });
       if (sameCode.length === 1) showCourse(sameCode[0].course);
       else listCourses(sameCode.map(function (x) { return x.course; }), sameCode.length + " sections. Choose one:");
+      return { kind: "course", count: sameCode.length, course: sameCode[0].course };
     } else if (strongProf && (!strongCourse || cs[0].by === "professor")) {
       var top = ps.filter(function (x) { return x.score === ps[0].score; });
       if (top.length === 1) showProfessor(top[0].name);
       else listProfessors(top, top.length + " professors match. Choose one:");
+      return { kind: "professor", count: top.length, name: top[0].name };
     } else if (strongCourse) {
       var best = cs.filter(function (x) { return x.score >= 80; });
       if (best.length === 1) showCourse(best[0].course);
       else listCourses(best.map(function (x) { return x.course; }), best.length + " courses match. Choose one:");
+      return { kind: "course", count: best.length, course: best[0].course };
     } else if (result.status === "multiple" && !result.fuzzy) {
       showMessage(result.matches.length + " buildings match. Choose one:", false);
       showChoices(result.matches);
+      return { kind: "choices", count: result.matches.length };
     } else if (result.status === "found") {
       selectBuilding(result.matches[0]);
       showMessage("Showing " + result.matches[0].nameEn + " (closest match to “" + q.trim() + "”).", false);
+      return { kind: "building", building: result.matches[0], fuzzy: true };
     } else if (result.status === "multiple") {
       showMessage("Did you mean one of these?", false);
       showChoices(result.matches);
+      return { kind: "choices", count: result.matches.length };
     } else if (cs.length || ps.length) {
       if (cs.length) listCourses(cs.slice(0, 8).map(function (x) { return x.course; }), "Did you mean one of these courses?");
       else listProfessors(ps, "Did you mean one of these professors?");
-    } else {
-      showMessage("Unrecognized building code: “" + q.trim() + "”", true);
-      hideBuilding();
+      return { kind: "choices", count: cs.length || ps.length };
     }
-  });
+    showMessage("Unrecognized building code: “" + q.trim() + "”", true);
+    hideBuilding();
+    return { kind: "none" };
+  }
 
   // ---------- Suggestions while typing ----------
   var sugItems = [], sugActive = -1;
@@ -2349,6 +2362,156 @@
     if (bdLive) fetchJson(CFG.url, { action: "report", id: p.id }).catch(function () {});
     bdStatus("Thanks. The team will check this post; posts with several reports are hidden.");
   }
+
+  // ---------- Voice search: "Where is 6-326?" ----------
+  var VQ = window.InhaVoice;
+  var Recog = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var recog = null;
+  window.__inhaVoice = { said: [], hear: function (t) { return handleVoice(t); } }; // tests: run a sentence without a microphone
+  if (VQ && Recog) $("mic-btn").hidden = false;
+
+  function sayAnswer(text) {
+    window.__inhaVoice.said.push(text);
+    if (!canSpeak()) return;
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US";
+      speechSynthesis.speak(u);
+    } catch (e) { /* no voice on this device */ }
+  }
+
+  function answerFor(out) {
+    if (out.kind === "room") {
+      var bn = out.building.shortEn || out.building.nameEn;
+      var loc = IN && ID ? IN.locate(ID, out.building.id, out.room) : null;
+      if (loc) return "Room " + loc.room + " is in " + bn + ", on the " + IN.ordinal(loc.floor) + " floor. The way from the stairs is on the screen.";
+      var msg = $("message").textContent;
+      return /^Room /.test(msg) ? msg : "Here is " + bn + ". Room " + out.room + " is not on our room list yet.";
+    }
+    if (out.kind === "building") return "Here is " + out.building.nameEn + (out.fuzzy ? ", the closest match." : ".") + " Tap Show route to walk there.";
+    if (out.kind === "course") return out.count === 1 ? "Here is " + out.course.title + "." : out.count + " courses match. Pick one on the screen.";
+    if (out.kind === "professor") return out.count === 1 ? "Here are " + out.name + "'s courses." : out.count + " professors match. Pick one on the screen.";
+    if (out.kind === "choices") return "I found a few matches. Pick one on the screen.";
+    if (out.kind === "needBuilding") return "Which building is room " + out.room + " in? Try saying: where is 6 dash " + out.room + ".";
+    return "I could not find that. Try a building or a room, like: where is 6 dash 3 2 6.";
+  }
+
+  function handleVoice(text) {
+    var q = VQ.voiceQuery(text), room = VQ.roomOnly(q), out;
+    if (room && current) {                       // "room 326" means a room in the building on screen
+      $("search-input").value = (current.sign && /^\d/.test(current.sign) ? current.sign + "-" : "") + room;
+      openRoom(current, room);
+      out = { kind: "room", building: current, room: room };
+    } else if (room) {
+      $("search-input").value = q;
+      showMessage("Which building? Say the building too, like “Where is 6-" + room + "?”", false);
+      out = { kind: "needBuilding", room: room };
+    } else {
+      $("search-input").value = q;
+      out = runSearch(q);
+    }
+    var answer = answerFor(out);
+    sayAnswer(answer);
+    return { query: q, kind: out.kind, answer: answer };
+  }
+
+  function micState(on) {
+    var b = $("mic-btn");
+    b.classList.toggle("listening", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.setAttribute("aria-label", on ? "Stop listening" : "Search by voice");
+  }
+
+  $("mic-btn").addEventListener("click", function () {
+    if (recog) { recog.stop(); return; }
+    if (window.isSecureContext === false) {
+      showMessage("Voice search works on the online (https) version of InhaAssist, or on this computer at localhost.", true);
+      return;
+    }
+    var r;
+    try { r = new Recog(); } catch (e) { showMessage("Voice search is not available in this browser. Try Chrome.", true); return; }
+    r.lang = /^ko/i.test(navigator.language || "") ? "ko-KR" : "en-US";
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+    var heard = "", failed = false;
+    r.onstart = function () {
+      micState(true);
+      clearChoices(); hideSuggest();
+      showMessage("Listening… say a building or room, like “Where is 6-326?”", false);
+    };
+    r.onresult = function (e) {
+      var t = "";
+      for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+      $("search-input").value = t;
+      if (e.results[e.results.length - 1].isFinal) heard = t;
+    };
+    r.onerror = function (e) {
+      failed = true;
+      var why = {
+        "not-allowed": "Allow the microphone for this site to search by voice.",
+        "service-not-allowed": "Allow the microphone for this site to search by voice.",
+        "no-speech": "I didn't hear anything. Tap the microphone and try again.",
+        "audio-capture": "No microphone found.",
+        "network": "Voice search needs an internet connection."
+      }[e.error] || "Voice search stopped. Tap the microphone to try again.";
+      if (e.error !== "aborted") showMessage(why, e.error !== "no-speech");
+    };
+    r.onend = function () {
+      recog = null; micState(false);
+      if (heard) handleVoice(heard);
+      else if (!failed) showMessage("I didn't hear anything. Tap the microphone and try again.", false);
+    };
+    recog = r;
+    try { r.start(); } catch (e) { recog = null; micState(false); }
+  });
+
+  // ---------- Weather on campus (header): Open-Meteo, no key needed ----------
+  var WX = window.InhaWeather;
+  var CLOUD_UP = '<path d="M7 15.5h10.5a3.8 3.8 0 0 0 .4-7.6A5.8 5.8 0 0 0 6.6 9 3.3 3.3 0 0 0 7 15.5z"/>';
+  var WX_ICONS = {
+    clear: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+    moon: '<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/>',
+    partly: '<circle cx="8.5" cy="8.5" r="3"/><path d="M8.5 2.5v1.3M2.5 8.5h1.3M4.3 4.3l.9.9M12.7 4.3l-.9.9"/><path d="M9.5 20h8.5a3.3 3.3 0 0 0 .3-6.6 4.8 4.8 0 0 0-9.2 1A2.9 2.9 0 0 0 9.5 20z"/>',
+    cloud: '<path d="M7 19h10.5a4 4 0 0 0 .4-7.98A6 6 0 0 0 6.3 12.1 3.5 3.5 0 0 0 7 19z"/>',
+    fog: '<path d="M4 8h16M3 12h18M5 16h14M8 20h8"/>',
+    rain: CLOUD_UP + '<path d="M9 18.5l-1 2.5M13 18.5l-1 2.5M17 18.5l-1 2.5"/>',
+    snow: CLOUD_UP + '<path d="M9 19h.01M12 21h.01M15 19h.01" stroke-width="3"/>',
+    storm: CLOUD_UP + '<path d="M12.5 16l-2 3h3l-2 3"/>'
+  };
+  function clockOf(ms) { var d = new Date(ms); return (d.getHours() < 10 ? "0" : "") + d.getHours() + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes(); }
+
+  function showWeather(data, at) {
+    var w = WX && WX.summarize(data, new Date());
+    if (!w) return;
+    var old = Date.now() - at > 3600e3;
+    $("wx-icon").innerHTML = WX_ICONS[w.night && w.kind === "clear" ? "moon" : w.kind] || WX_ICONS.cloud;
+    $("wx-temp").textContent = w.temp + "°";
+    var label = "Weather at Inha: " + w.temp + " degrees, " + w.label.toLowerCase() + (old ? ", as of " + clockOf(at) : "");
+    $("wx").setAttribute("aria-label", label);
+    $("wx").title = label;
+    $("wx").hidden = false;
+    $("wx-tip").textContent = w.tip ? w.tip + (old ? " (forecast from " + clockOf(at) + ")" : "") : "";
+    $("wx-tip").setAttribute("data-kind", w.tipKind || "");
+    $("wx-tip").hidden = !w.tip;
+  }
+
+  function loadWeather() {
+    if (!WX) return;
+    var cached = load("weather", null);
+    if (cached && cached.data && Date.now() - cached.at < 6 * 3600e3) showWeather(cached.data, cached.at);
+    if (cached && Date.now() - cached.at < 20 * 60e3) return;   // fresh enough
+    if (!window.fetch || navigator.onLine === false) return;
+    fetch(WX.URL).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || !d.current) return;
+      var at = Date.now();
+      save("weather", { at: at, data: d });
+      showWeather(d, at);
+    }).catch(function () { /* offline: keep the last forecast */ });
+  }
+  loadWeather();
+  setInterval(loadWeather, 30 * 60e3);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) loadWeather(); });
 
   // ---------- helpers ----------
   function showMessage(text, isError) {
