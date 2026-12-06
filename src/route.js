@@ -40,8 +40,9 @@
     function link(a, b, cls, name) {
       if (!a || !b || a === b) return;
       var w = dist(a, b), c = w * (CLASS_COST[cls] || 1);
-      adj[a.id].push({ to: b.id, w: w, c: c, n: name || "" });
-      adj[b.id].push({ to: a.id, w: w, c: c, n: name || "" });
+      var st = cls === 1; // steps
+      adj[a.id].push({ to: b.id, w: w, c: c, n: name || "", s: st });
+      adj[b.id].push({ to: a.id, w: w, c: c, n: name || "", s: st });
     }
     if (paths && paths.pts) {
       var o = paths.origin || [0, 0], pts = paths.pts, ed = paths.edges || [], names = paths.names || [];
@@ -85,7 +86,11 @@
   // Dijkstra from several start points (each with a starting cost) until the cheapest
   // goal is settled. goals: { id: extra cost to finish from there }.
   // Returns { path: [ids], cost, meters, names: [street name per segment] } or null.
-  function search(graph, sources, goals) {
+  // opts.avoidSteps: steps count 25 times their cost, so any step-free way of a
+  // sensible length wins; if there is none, the route still uses the steps.
+  var STEP_PENALTY = 25;
+  function search(graph, sources, goals, opts) {
+    var avoid = !!(opts && opts.avoidSteps);
     var cost = {}, prev = {}, prevEdge = {}, done = {}, h = new Heap(), left = Object.keys(goals).length;
     var best = null;
     sources.forEach(function (s) {
@@ -104,18 +109,22 @@
       }
       var es = graph.adj[u];
       for (var i = 0; i < es.length; i++) {
-        var e = es[i], nc = cost[u] + e.c;
+        var e = es[i], nc = cost[u] + (avoid && e.s ? e.c * STEP_PENALTY : e.c);
         if (!(e.to in cost) || nc < cost[e.to]) { cost[e.to] = nc; prev[e.to] = u; prevEdge[e.to] = e; h.push([nc, e.to]); }
       }
     }
     if (!best) return null;
-    var path = [best.id], names = [], meters = 0;
+    var path = [best.id], names = [], meters = 0, plain = 0, steps = 0;
     while (prev[path[0]] !== null && prev[path[0]] !== undefined) {
       var ed = prevEdge[path[0]];
-      meters += ed.w; names.unshift(ed.n);
+      meters += ed.w; plain += ed.c; if (ed.s) steps++; names.unshift(ed.n);
       path.unshift(prev[path[0]]);
     }
-    return { path: path, cost: cost[best.id], meters: meters, names: names, total: best.total };
+    var startCost = 0;
+    sources.forEach(function (src) { if (src.id === path[0]) startCost = src.cost; });
+    // plain: the total without the stairs penalty (to compare with walking straight across)
+    return { path: path, cost: cost[best.id], meters: meters, names: names, total: best.total,
+             plain: startCost + plain + goals[best.id], steps: steps };
   }
 
   // Shortest path between two points of the graph. Returns { path: [ids], meters } or null.
@@ -188,7 +197,8 @@
     return { points: pts, names: [""], meters: dist(from, to), viaPaths: false, steps: stepsOf(pts) };
   }
 
-  // from, to: { lat, lng }. opts.snapMeters: how far a point may be from a path (default 120).
+  // from, to: { lat, lng }. opts.snapMeters: how far a point may be from a path (default 120);
+  // opts.avoidSteps: prefer step-free ways. The result's `stairs` counts step segments used.
   function routeBetween(from, to, paths, opts) {
     var snap = (opts && opts.snapMeters) || 120;
     var g = buildGraph(paths);
@@ -201,7 +211,7 @@
     // the nearest path instead of cutting across buildings and lawns.
     var goals = {};
     ends.forEach(function (e) { goals[e.id] = OFF_PATH * e.d; });
-    var r = search(g, starts.map(function (s) { return { id: s.id, cost: OFF_PATH * s.d }; }), goals);
+    var r = search(g, starts.map(function (s) { return { id: s.id, cost: OFF_PATH * s.d }; }), goals, opts);
     if (!r) return straight(from, to);
     var s0 = starts.filter(function (s) { return s.id === r.path[0]; })[0];
     var e0 = ends.filter(function (e) { return e.id === r.path[r.path.length - 1]; })[0];
@@ -210,7 +220,7 @@
     // Walking straight across (counted 3x, like any walk off the paths) is the better choice
     // when the mapped paths only go a long way round, e.g. two buildings side by side.
     var direct = dist(from, to);
-    if (OFF_PATH * direct <= r.total || (direct < 40 && total > direct * 3)) {
+    if (OFF_PATH * direct <= r.plain || (direct < 40 && total > direct * 3)) {
       var st = straight(from, to); st.short = true; return st;
     }
 
@@ -218,7 +228,8 @@
     r.path.forEach(function (id) { pts.push([g.nodes[id].lat, g.nodes[id].lng]); });
     pts.push([to.lat, to.lng]);
     var names = [""].concat(r.names, [""]);
-    return { points: pts, names: names, meters: total, viaPaths: true, steps: stepsOf(pts, names) };
+    return { points: pts, names: names, meters: total, viaPaths: true, steps: stepsOf(pts, names),
+             stairs: r.steps, avoidSteps: !!(opts && opts.avoidSteps) };
   }
 
   var api = {

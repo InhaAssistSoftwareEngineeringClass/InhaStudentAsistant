@@ -124,3 +124,22 @@ test("Real data: every building is reachable, routes are quick to compute", () =
   assert.ok(ms < 20, `about ${ms.toFixed(1)} ms per route`);
   assert.ok(viaPaths / n > 0.8, `${viaPaths}/${n} routes follow mapped paths`);
 });
+
+test("Avoid stairs: takes the longer step-free way when there is one; says so when there is none", () => {
+  // A -> B: 300 m with steps, or about 450 m around on a footpath through C
+  const q = (dy, dx) => [Math.round(dy * 100), Math.round(dx * 100)];
+  const data = {
+    origin: [O.lat, O.lng], classes: ["footpath", "steps", "street", "road", "main road"], names: [""],
+    pts: [...q(0, 0), ...q(0, 34), ...q(15, 17)],
+    edges: [0, 1, 1, 0, 0, 2, 0, 0, 2, 1, 0, 0]
+  };
+  const a = { lat: O.lat, lng: O.lng }, b = { lat: O.lat, lng: O.lng + 34 / 1e4 };
+  const normal = R.routeBetween(a, b, data);
+  assert.equal(normal.stairs, 1, "shortest way uses the steps");
+  const free = R.routeBetween(a, b, data, { avoidSteps: true });
+  assert.equal(free.stairs, 0, "step-free way");
+  assert.equal(free.avoidSteps, true);
+  assert.ok(free.meters > normal.meters);
+  const onlySteps = { ...data, edges: [0, 1, 1, 0] };
+  assert.equal(R.routeBetween(a, b, onlySteps, { avoidSteps: true }).stairs, 1, "no step-free way: still a route, with stairs");
+});

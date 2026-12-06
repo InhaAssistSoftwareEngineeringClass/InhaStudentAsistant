@@ -253,6 +253,14 @@ await check("Route from another building follows the campus paths", async () => 
   await page.locator("[data-testid=building-card]").screenshot({ path: path.join(out, "f2-walk-there.png") });
 });
 
+await check("Avoid stairs: option re-draws the route and says it is step-free; remembered", async () => {
+  await page.check("[data-testid=avoid-stairs]");
+  await page.waitForFunction(() => /No stairs on this route\./.test(document.querySelector("[data-testid=route-info]").textContent));
+  expectEq(await page.getAttribute("[data-testid=map]", "data-route"), "paths", "route kind");
+  expectEq(await page.evaluate(() => localStorage.getItem("inhaassist.avoidStairs")), "true", "saved");
+  await page.uncheck("[data-testid=avoid-stairs]");
+});
+
 await check("Preview the walk: live guidance with turn, distance left, voice text and arrival", async () => {
   await page.evaluate(() => { window.__inhaDemoMs = 40; });
   await page.selectOption("[data-testid=route-from]", "MAIN");
