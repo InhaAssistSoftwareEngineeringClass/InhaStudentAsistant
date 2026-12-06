@@ -159,8 +159,11 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
   board posts carry your profile (name, major, country, languages) and up to 3 photos (shrunk
   on the phone to 1280 px before upload); you can edit or delete your own posts, reply to
   others, and report posts (3 reports hide one). **My classes, assignments and exams,
-  attendance, GPA, saved places and friends' timetables sync** to every phone and laptop you
-  sign in on (the newest change wins). Other Google accounts are refused. Runs on the team's
+  attendance, saved places and friends' timetables sync** to every phone and laptop you
+  sign in on (the newest change wins); grades from the GPA calculator are never synced.
+  Before signing in, a notice says what is kept and needs a tick (`privacy.html` has the
+  details); **Delete my account** removes the profile, posts, replies, photos and synced data.
+  Other Google accounts are refused. Runs on the team's
   free Supabase project: tables and rules in `tools/supabase-schema.sql`, tested with
   `test/db/run.sh`; setup in [docs/ACCOUNTS_SETUP.md](docs/ACCOUNTS_SETUP.md). Without it the
   board keeps using the Google Sheet and nothing else changes.
@@ -196,7 +199,7 @@ Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 116 unit tests: search, courses, routes, inside directions, voice, weather, campus life (attendance, deadlines, GPA), accounts and sync, walking guidance, reminders, timetable, board, data
+npm test                     # 117 unit tests: search, courses, routes, inside directions, voice, weather, campus life (attendance, deadlines, GPA), accounts and sync, walking guidance, reminders, timetable, board, data
 test/db/run.sh -U postgres   # database rules for accounts, on a local PostgreSQL (optional)
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium

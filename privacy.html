@@ -17,6 +17,10 @@
     h2 { font: 700 1.3rem/1.2 "Barlow Condensed", sans-serif; margin: 28px 0 6px; color: #0B2A5B; }
     ul { padding-left: 1.2em; }
     footer { color: #55627A; font-size: .9rem; margin-top: 32px; }
+    table { border-collapse: collapse; width: 100%; font-size: .92rem; margin: 10px 0; background: #fff; }
+    th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #D5DDE8; }
+    th { font-weight: 600; color: #0B2A5B; background: #F6F8FB; }
+    @media (max-width: 560px) { table, tr, td, th { display: block; } tr { border-bottom: 2px solid #D5DDE8; } th { display: none; } td { border: 0; padding: 4px 10px; } td:first-child { font-weight: 600; padding-top: 10px; } td[data-label]::before { content: attr(data-label) ": "; color: #55627A; } }
   </style>
 </head>
 <body>
@@ -34,25 +38,42 @@
       computer. Your location is used on your phone to draw a route and is never sent anywhere.</p>
 
     <h2>If you sign in with your Inha Google account</h2>
-    <ul>
-      <li><strong>From Google we receive</strong> your email address and name, only to check that you
-        are an Inha student (…@inha.edu) and to show who wrote a post. We do not receive your
-        password or anything else from your Google account.</li>
-      <li><strong>Your profile</strong> (the name, major, country and languages you type) is shown on
-        your board posts and replies, which everyone using the app can read.</li>
-      <li><strong>Board posts, replies and photos</strong> you add are public in the app. You can edit or
-        delete your own posts and replies at any time; deleting a post deletes its photos.</li>
-      <li><strong>Synced data</strong> (classes, assignments and exams, attendance, GPA, saved places,
-        friends' timetables) is stored so it appears on your other devices. Only you can read it.</li>
-    </ul>
-    <p>The data is stored in the team's Supabase project (servers in Seoul, Korea). It is not sold,
-      shared or used for advertising. Do not post phone numbers or student IDs: the app refuses them.</p>
+    <p>Signing in is optional. Before you sign in, the app asks you to agree to the list below.</p>
+    <table>
+      <tr><th>What</th><th>Why</th><th>Who can see it</th></tr>
+      <tr><td>Your Inha email, Google name, Google account ID and profile-picture link (sent by Google)</td>
+        <td data-label="Why">To check that you are an Inha student (…@inha.edu) and to keep you signed in</td>
+        <td data-label="Who can see it">Only the team that runs the app (not shown to other students)</td></tr>
+      <tr><td>Sign-in times and the internet (IP) address of each sign-in (kept by Supabase, the service we use)</td>
+        <td data-label="Why">Security logs of the sign-in service</td>
+        <td data-label="Who can see it">The team, in the service's dashboard</td></tr>
+      <tr><td>Your profile: the name, major, country and languages you write</td>
+        <td data-label="Why">Shown with your posts and replies</td>
+        <td data-label="Who can see it">Everyone using the app</td></tr>
+      <tr><td>Your board posts, replies and photos</td>
+        <td data-label="Why">The student board</td>
+        <td data-label="Who can see it">Everyone using the app</td></tr>
+      <tr><td>Synced data: classes, assignments and exams, attendance counts, saved places, friends' timetables</td>
+        <td data-label="Why">So they appear on your other phones and computers</td>
+        <td data-label="Who can see it">You in the app; the team could see it in the dashboard</td></tr>
+    </table>
+    <p><strong>Not collected:</strong> your Google password, your location, and your grades (the GPA
+      calculator never leaves your phone). Photos are re-drawn on your phone before upload, which
+      also removes hidden camera data such as the GPS position.</p>
+    <p><strong>About the team's access:</strong> the two student developers (Team 10) can open the
+      database dashboard to fix problems and to remove posts that break the board rules. We do not
+      look at synced data otherwise, and we do not sell, share or use any data for advertising.
+      The data is stored by Supabase on servers in Seoul, Korea.</p>
+    <p>Do not post phone numbers or student IDs: the app refuses them.</p>
 
-    <h2>Deleting your data</h2>
-    <p>Delete your posts and replies in the app, or sign out to stop syncing. To delete your account
-      and everything stored with it, email the team at tuymurodqodirov123456@gmail.com.</p>
+    <h2>How long it is kept, and deleting it</h2>
+    <p>Everything is kept until you delete it. In the app: <strong>⚙ → Delete my account</strong>
+      removes your profile, posts, replies, photos and synced data straight away (your classes
+      stay on your phone). You can also delete single posts and replies, or sign out to stop
+      syncing. After the course ends, the team will delete the whole project. Questions:
+      tuymurodqodirov123456@gmail.com.</p>
 
-    <footer>Last updated December 6, 2026.</footer>
+    <footer>Last updated December 6, 2026 (version 1).</footer>
   </main>
 </body>
 </html>
