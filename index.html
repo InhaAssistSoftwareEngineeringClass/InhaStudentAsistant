@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="InhaAssist">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=13" id="app-css">
 </head>
 <body>
   <header class="top">
@@ -469,24 +469,25 @@
 
   <!-- Leaflet from CDN; app.js falls back to a simple offline map if it fails to load. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script src="data/buildings.js"></script>
-  <script src="data/paths.js"></script>
-  <script src="src/route.js"></script>
-  <script src="src/search.js"></script>
-  <script src="data/courses.js"></script>
-  <script src="src/courses.js"></script>
-  <script src="src/reminders.js"></script>
-  <script src="src/nav.js"></script>
-  <script src="src/timetable.js"></script>
-  <script src="data/indoor.js"></script>
-  <script src="src/indoor.js"></script>
-  <script src="data/board-config.js"></script>
-  <script src="src/board.js"></script>
-  <script src="src/app.js"></script>
+  <script src="data/buildings.js?v=13"></script>
+  <script src="data/paths.js?v=13"></script>
+  <script src="src/route.js?v=13"></script>
+  <script src="src/search.js?v=13"></script>
+  <script src="data/courses.js?v=13"></script>
+  <script src="src/courses.js?v=13"></script>
+  <script src="src/reminders.js?v=13"></script>
+  <script src="src/nav.js?v=13"></script>
+  <script src="src/timetable.js?v=13"></script>
+  <script src="data/indoor.js?v=13"></script>
+  <script src="src/indoor.js?v=13"></script>
+  <script src="data/board-config.js?v=13"></script>
+  <script src="src/board.js?v=13"></script>
+  <script src="src/app.js?v=13"></script>
   <script>
     // Install as an app / work offline. Service workers only run on http(s), not file://.
     if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
-      navigator.serviceWorker.register("sw.js").catch(function () {});
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+        .then(function (reg) { if (reg.update) reg.update().catch(function () {}); }).catch(function () {});
     }
   </script>
 </body>

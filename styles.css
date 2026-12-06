@@ -13,6 +13,7 @@
   --ok-ink: #1a7f37;
   --tint: #eef4fc;       /* light brand tint for selected/active states */
   --tabbar-h: 62px;
+  --build: 13;           /* must match BUILD in src/app.js (stale-stylesheet guard) */
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; } /* elements below set display, which would override hidden */

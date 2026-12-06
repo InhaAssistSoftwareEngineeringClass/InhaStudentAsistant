@@ -1,5 +1,16 @@
 /* InhaAssist UI. Depends on window.INHA_BUILDINGS and window.InhaSearch. */
 (function () {
+  // Build number of index.html / styles.css / scripts. If a browser cache hands us an older
+  // styles.css than this script, load the matching one (otherwise new screens show unstyled).
+  var BUILD = "13";
+  (function cssGuard() {
+    try {
+      var have = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
+      if (have === BUILD) return;
+      var link = document.getElementById("app-css");
+      if (link) link.href = "styles.css?v=" + BUILD + "&r=" + Date.now();
+    } catch (e) { /* very old browser: nothing to do */ }
+  })();
   var BUILDINGS = window.INHA_BUILDINGS;
   var S = window.InhaSearch;
   var $ = function (id) { return document.getElementById(id); };
@@ -722,8 +733,11 @@
     var svg = $("indoor-svg");
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     svg.setAttribute("viewBox", "0 0 " + map.w + " " + map.h);
+    svg.setAttribute("style", "position:absolute;left:0;top:0;width:100%;height:100%");
+    $("indoor-img").setAttribute("style", "display:block;width:100%;height:auto");
     var u = Math.max(map.w, map.h) / 150;
     var canvas = $("indoor-canvas");
+    canvas.style.position = "relative";
     canvas.style.width = (indoor.zoom * 100) + "%";
 
     // Other places to start from (tap to use)
@@ -731,7 +745,8 @@
       if (r && x.id === r.exit.id) return;
       var g = el("g", { "class": "ex ex-" + x.kind, "data-exit": x.id, role: "button", tabindex: "0" }, svg);
       el("title", {}, g).textContent = "Start from: " + x.label;
-      el("circle", { cx: x.at[0], cy: x.at[1], r: u * 1.6 }, g);
+      el("circle", { cx: x.at[0], cy: x.at[1], r: u * 1.6, fill: "#fff", stroke: x.kind === "sign" ? "#6b7280" : "#0b4ea2",
+        "stroke-width": 2.5, "vector-effect": "non-scaling-stroke" }, g);
     });
     var steps = $("indoor-steps");
     steps.innerHTML = "";
@@ -740,18 +755,22 @@
       return;
     }
     var pts = r.points.map(function (p) { return p[0] + "," + p[1]; }).join(" ");
-    el("polyline", { points: pts, "class": "rt-casing" }, svg);
-    el("polyline", { points: pts, "class": "rt-line" }, svg);
-    el("polyline", { points: pts, "class": "rt-flow" }, svg);
-    el("line", { x1: r.door[0], y1: r.door[1], x2: r.target[0], y2: r.target[1], "class": "rt-last" }, svg);
+    var line = { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" };
+    el("polyline", Object.assign({ points: pts, "class": "rt-casing", stroke: "#fff", "stroke-width": 9 }, line), svg);
+    el("polyline", Object.assign({ points: pts, "class": "rt-line", stroke: "#0b4ea2", "stroke-width": 5 }, line), svg);
+    el("polyline", Object.assign({ points: pts, "class": "rt-flow", stroke: "#9cc3ff", "stroke-width": 2.5, "stroke-dasharray": "2 12" }, line), svg);
+    el("line", Object.assign({ x1: r.door[0], y1: r.door[1], x2: r.target[0], y2: r.target[1], "class": "rt-last",
+      stroke: "#d92d20", "stroke-width": 3, "stroke-dasharray": "5 5" }, line), svg);
+    var dot = { stroke: "#fff", "stroke-width": 3, "vector-effect": "non-scaling-stroke" };
     // Start
     var s = el("g", { "class": "mk-start" }, svg);
-    el("circle", { cx: r.exit.at[0], cy: r.exit.at[1], r: u * 2.2 }, s);
+    el("circle", Object.assign({ cx: r.exit.at[0], cy: r.exit.at[1], r: u * 2.2, fill: "#0b4ea2" }, dot), s);
     // Room: pulsing ring, pin, number
     var t = el("g", { "class": "mk-room" }, svg);
-    el("circle", { cx: r.target[0], cy: r.target[1], r: u * 3.2, "class": "pulse" }, t);
-    el("circle", { cx: r.target[0], cy: r.target[1], r: u * 1.7 }, t);
-    var label = el("text", { x: r.target[0], y: r.target[1] - u * 3.1, "font-size": u * 3.4, "text-anchor": "middle" }, t);
+    el("circle", { cx: r.target[0], cy: r.target[1], r: u * 3.2, "class": "pulse", fill: "rgba(217,45,32,.18)", stroke: "#d92d20", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }, t);
+    el("circle", Object.assign({ cx: r.target[0], cy: r.target[1], r: u * 1.7, fill: "#d92d20" }, dot), t);
+    var label = el("text", { x: r.target[0], y: r.target[1] - u * 3.1, "font-size": u * 3.4, "text-anchor": "middle",
+      fill: "#d92d20", "font-weight": 800, stroke: "#fff", "stroke-width": 4, "paint-order": "stroke", "vector-effect": "non-scaling-stroke" }, t);
     label.textContent = loc.room;
 
     IN.steps(map, r, { floor: loc.floor, label: "Room " + loc.room }).forEach(function (line) {
