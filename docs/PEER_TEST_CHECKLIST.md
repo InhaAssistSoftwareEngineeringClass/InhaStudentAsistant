@@ -66,6 +66,9 @@ Tester for Tuymurod's features: **Zikrilloh** · Date: ______ · Device/browser:
 | T32 | Edit / delete | On your post: Edit → change the title, remove a photo → Save; then Delete → Tap again | "edited" shown; then the post is gone. Other members see no Edit/Delete on your post | |
 | T33 | Replies | Other member: Replies → write a reply; try one with a phone number | Reply shows with their name; the phone number is refused | |
 | T34 | Sync | Add a class and a deadline on the phone, then sign in on the laptop | The class and the deadline appear on the laptop within a few seconds | |
+| T35 | Consent before sign-in | ⚙ → look at the Account section signed out | "Sign in with Inha Google" stays grey until the box "I agree that InhaAssist keeps…" is ticked | |
+| T36 | Delete my account | Signed in with a test post: ⚙ → Delete my account → tap again | "Your account and everything in it were deleted"; the post is gone from the board; My classes still on the phone | |
+| T37 | Grades stay on the phone | Fill the GPA calculator on the phone, sign in on the laptop | Classes and deadlines appear on the laptop; the GPA rows do not | |
 
 ## Problems found and fixes
 

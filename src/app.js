@@ -2936,11 +2936,11 @@
   function initialOf(p, u) { return ((p && p.name) || (u && u.email) || "?").trim().charAt(0).toUpperCase(); }
   function syncLabel() {
     var t = load("sync-last", 0);
-    if (!t) return "Your classes, deadlines, attendance, GPA, saved places and friends' timetables sync when you are online.";
+    if (!t) return "Your classes, deadlines, attendance, saved places and friends' timetables sync when you are online. Grades stay on this phone.";
     var d = new Date(t);
     return "Synced " + (d.toDateString() === new Date().toDateString() ? "today" : (d.getMonth() + 1) + "/" + d.getDate()) +
       " at " + (d.getHours() < 10 ? "0" : "") + d.getHours() + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes() +
-      ": classes, deadlines, attendance, GPA, saved places and friends' timetables.";
+      ": classes, deadlines, attendance, saved places and friends' timetables (grades stay on this phone).";
   }
   function renderAccount() {
     if (cloud.mode === "off") return;
@@ -2996,7 +2996,16 @@
   }
   function formModeIfOpen() { if (!$("bd-form-card").hidden) formMode(); }
 
+  // Consent: the notice above the button says what is kept; signing in needs the tick.
+  var PRIVACY_VERSION = 1;
+  $("acct-agree").checked = load("privacy-agreed", 0) === PRIVACY_VERSION;
+  $("acct-signin").disabled = !$("acct-agree").checked;
+  $("acct-agree").addEventListener("change", function () {
+    $("acct-signin").disabled = !this.checked;
+    save("privacy-agreed", this.checked ? PRIVACY_VERSION : 0);
+  });
   $("acct-signin").addEventListener("click", function () {
+    if (!$("acct-agree").checked) { acctMsg("Tick the box first to agree to what is stored.", true); return; }
     acctMsg("");
     var b = $("acct-signin"); b.disabled = true;
     var email = cloud.mode === "demo" ? $("acct-demo-email").value : undefined;
@@ -3011,6 +3020,34 @@
       syncAt = {}; save("sync-at", syncAt); save("sync-last", 0);
       renderAccount(); renderBoard();
       acctMsg("Signed out. Your classes and other data stay on this phone.");
+    });
+  });
+  // Delete my account: two taps, then photos, posts, replies, profile and synced data are gone.
+  var delArmed = null;
+  function disarmDelete() {
+    clearTimeout(delArmed); delArmed = null;
+    var b = $("acct-delete"); b.classList.remove("armed"); b.textContent = "Delete my account"; b.disabled = false;
+    $("acct-delete-note").hidden = true;
+  }
+  $("acct-delete").addEventListener("click", function () {
+    var b = this;
+    if (!delArmed) {
+      b.classList.add("armed"); b.textContent = "Tap again to delete everything";
+      $("acct-delete-note").hidden = false;
+      delArmed = setTimeout(disarmDelete, 6000);
+      return;
+    }
+    clearTimeout(delArmed);
+    b.disabled = true; b.textContent = "Deleting…";
+    cloud.deleteAccount().then(function () {
+      acctFor = null; myProfile = null; save("profile", null);
+      syncAt = {}; save("sync-at", syncAt); save("sync-last", 0);
+      disarmDelete(); renderAccount();
+      if (bdCloud) loadBoard(true); // their posts are gone from the board too
+      acctMsg("Your account and everything in it were deleted. Your classes and other data stay on this phone.");
+    }).catch(function (x) {
+      disarmDelete();
+      acctMsg("Could not delete the account: " + (x && x.message ? x.message : "check your internet connection") + ".", true);
     });
   });
   $("acct-profile-btn").addEventListener("click", function () { if ($("profile-form").hidden) { showProfileForm(); $("pf-name").focus(); } else $("profile-form").hidden = true; });
@@ -3040,7 +3077,6 @@
     else if (k === "deadlines") { deadlines = v || []; renderDeadlines(); }
     else if (k === "absences") { absences = v || {}; renderAttendance(); }
     else if (k === "semWeeks") { semWeeks = v || 16; $("att-weeks").value = String(semWeeks); renderAttendance(); }
-    else if (k === "gpa") { gpaState = v || { rows: [], prev: { credits: "", gpa: "" } }; renderGpa(); }
     else if (k === "saved") { saved = (v || []).filter(byId); renderQuick(); updateStar(); }
     else if (k === "friends") { friends = v || []; renderFriends(); }
   }

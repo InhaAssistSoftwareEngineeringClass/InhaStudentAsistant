@@ -954,6 +954,7 @@ async function testPhoto(p, color) {
 async function demoSignIn(p, email) {
   await p.click("[data-testid=settings-btn]");
   await p.fill("[data-testid=acct-demo-email]", email);
+  await p.check("[data-testid=acct-agree]");
   await p.click("[data-testid=acct-signin]");
 }
 
@@ -964,6 +965,10 @@ await check("Accounts: only Inha Google accounts; profile shown on posts", async
   await f.click("[data-testid=bd-new]");
   expectEq(await f.isVisible("[data-testid=settings]"), true, "account sheet opens");
   if (!/Sign in with your Inha Google account to post/.test(await f.textContent("[data-testid=acct-msg]"))) throw new Error("sign-in prompt");
+  // Signing in needs the tick under the notice of what is kept
+  expectEq(await f.isDisabled("[data-testid=acct-signin]"), true, "sign-in waits for consent");
+  await f.check("[data-testid=acct-agree]");
+  expectEq(await f.isDisabled("[data-testid=acct-signin]"), false, "sign-in after the tick");
   // A Gmail account is refused
   await f.fill("[data-testid=acct-demo-email]", "someone@gmail.com");
   await f.click("[data-testid=acct-signin]");
@@ -1063,7 +1068,7 @@ await check("Board with accounts: photos, edit, replies, delete", async () => {
   await f.close();
 });
 
-await check("Sync: classes and deadlines follow you to another device", async () => {
+await check("Sync: classes and deadlines follow you to another device (grades do not); Delete my account", async () => {
   const a = await freshPage({ cloud: true });
   await a.goto(url + "#schedule");
   await demoSignIn(a, "tuymurod@inha.edu");
@@ -1073,12 +1078,14 @@ await check("Sync: classes and deadlines follow you to another device", async ()
   await a.click("#settings-close");
   await a.evaluate(() => {
     localStorage.setItem("inhaassist.classes", JSON.stringify([{ id: 11, name: "Software Engineering", day: 2, start: "12:00", end: "13:15", place: "M-224" }]));
+    localStorage.setItem("inhaassist.gpa", JSON.stringify({ rows: [{ name: "Software Engineering", credits: "3", grade: "A+" }], prev: { credits: "", gpa: "" } }));
   });
   await a.reload();
   await a.fill("[data-testid=dl-title]", "Final report");
   await a.click("[data-testid=dl-add]");
   await a.waitForFunction(() => { try { const d = JSON.parse(localStorage.getItem("inhaassist.demo-cloud")); const u = Object.values(d.userData)[0]; return u && u.data.deadlines && u.data.deadlines.length === 1 && u.data.classes.length === 1; } catch (e) { return false; } }, null, { timeout: 8000 });
   const server = await a.evaluate(() => localStorage.getItem("inhaassist.demo-cloud"));
+  if (/"gpa"|A\+/.test(server)) throw new Error("grades were sent to the account");
   await a.close();
   // A second phone: empty, then signs in with the same account
   const b = await freshPage({ cloud: true });
@@ -1090,6 +1097,15 @@ await check("Sync: classes and deadlines follow you to another device", async ()
   if (!/Final report/.test(await b.textContent("[data-testid=dl-list]"))) throw new Error("deadline synced");
   if (!/Software Engineering/.test(await b.textContent("#class-list"))) throw new Error("class synced");
   if (!/Synced today at/.test(await b.textContent("[data-testid=acct-sync]"))) throw new Error("sync time shown");
+  // Delete my account: two taps; the account's data is gone, the phone keeps its classes
+  await b.click("[data-testid=acct-delete]");
+  expectEq(await b.textContent("[data-testid=acct-delete]"), "Tap again to delete everything", "confirm step");
+  await b.click("[data-testid=acct-delete]");
+  await b.waitForFunction(() => /were deleted/.test(document.querySelector("[data-testid=acct-msg]").textContent));
+  expectEq(await b.isVisible("[data-testid=acct-out]"), true, "signed out");
+  const left = await b.evaluate(() => JSON.parse(localStorage.getItem("inhaassist.demo-cloud")));
+  expectEq(Object.keys(left.userData).length + Object.keys(left.profiles).filter((k) => /tuymurod/.test(k)).length, 0, "account data removed");
+  expectEq(await b.locator("[data-testid=dl-list] li.dl").count(), 1, "deadline still on this phone");
   await b.close();
 });
 

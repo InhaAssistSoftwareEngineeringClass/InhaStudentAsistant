@@ -5,8 +5,11 @@ with an Inha Google account (…@inha.edu) adds:
 
 - **Board:** posts with up to 3 photos, the author's profile (name, major, country, languages),
   editing and deleting your own posts, replies, and reports (3 reports hide a post).
-- **Sync:** My classes, assignments and exams, attendance, the GPA calculator, saved places and
-  friends' timetables follow you to every phone and laptop you sign in on.
+- **Sync:** My classes, assignments and exams, attendance, saved places and friends' timetables
+  follow you to every phone and laptop you sign in on. Grades (GPA calculator) are never synced.
+- **Privacy:** a notice with a tick box before signing in (what is kept, why, until when), the
+  privacy page `privacy.html`, and **Delete my account** (photos first, then the account; the
+  database removes the profile, posts, replies, reports and synced data with it).
 
 It runs on a free [Supabase](https://supabase.com) project that the team owns. Until
 `data/cloud-config.js` has the project's address, accounts stay off and the board keeps using

@@ -7,7 +7,8 @@
 --                      reply and upload photos into their own folder
 --   the author         edits or deletes their own posts and replies
 --   any signed-in user reports a post once; 3 reports hide it until the team checks
---   each user          reads and writes only their own synced data (classes, deadlines, ...)
+--   each user          reads and writes only their own synced data (classes, deadlines, ...),
+--                      and can delete their account with everything in it
 --   team admins        (table public.admins) delete any post or reply
 
 -- ---------- Helpers ----------
@@ -77,6 +78,17 @@ create or replace function public.report_count(pid uuid) returns integer
 language sql stable security definer set search_path = public as $$
   select count(*)::int from public.reports where post_id = pid
 $$;
+
+-- "Delete my account" in the app: removes the sign-in and, through "on delete cascade", the
+-- profile, posts, replies, reports and synced data. (The app deletes the photo files first.)
+create or replace function public.delete_my_account() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  delete from auth.users where id = auth.uid();
+end $$;
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
 
 -- ---------- What the app reads ----------
 create or replace view public.board_posts with (security_invoker = true) as

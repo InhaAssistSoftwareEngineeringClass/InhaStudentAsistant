@@ -55,9 +55,9 @@ test("only the author can edit or delete a post", () => {
 test("sync: newest change wins; a new phone gets everything", () => {
   const cls = [{ id: 1, name: "Software Engineering" }];
   // New phone, nothing saved yet
-  let m = C.mergeSync({ data: {}, at: {} }, { data: { classes: cls, gpa: { rows: [] } }, at: { classes: 100, gpa: 90 } });
+  let m = C.mergeSync({ data: {}, at: {} }, { data: { classes: cls, saved: ["B6"] }, at: { classes: 100, saved: 90 } });
   assert.deepEqual(m.data.classes, cls);
-  assert.deepEqual(m.changed.sort(), ["classes", "gpa"]);
+  assert.deepEqual(m.changed.sort(), ["classes", "saved"]);
   assert.equal(m.push, false);
   // Edited on this phone after the last sync: local wins and is sent up
   m = C.mergeSync({ data: { classes: [] }, at: { classes: 200 } }, { data: { classes: cls }, at: { classes: 100 } });
@@ -81,12 +81,25 @@ test("sync: newest change wins; a new phone gets everything", () => {
 
 test("sync: first sign-in on a phone that already has data keeps both sides", () => {
   const mine = [{ id: 1, name: "A" }, { id: 2, name: "B" }], theirs = [{ id: 2, name: "B" }, { id: 3, name: "C" }];
-  const m = C.mergeSync({ data: { classes: mine, absences: { a: 2, b: 1 }, gpa: { rows: [{ c: 3 }] } }, at: {} },
-    { data: { classes: theirs, absences: { a: 1, c: 4 }, gpa: { rows: [] } }, at: { classes: 100, absences: 100, gpa: 100 } }, 999);
+  const m = C.mergeSync({ data: { classes: mine, absences: { a: 2, b: 1 } }, at: {} },
+    { data: { classes: theirs, absences: { a: 1, c: 4 } }, at: { classes: 100, absences: 100 } }, 999);
   assert.deepEqual(m.data.classes.map((c) => c.id), [2, 3, 1]);
   assert.deepEqual(m.data.absences, { a: 2, b: 1, c: 4 });
-  assert.deepEqual(m.data.gpa, { rows: [{ c: 3 }] });
   assert.equal(m.push, true);
   assert.equal(m.at.classes, 999);
   assert.deepEqual(m.changed.sort(), ["absences", "classes"]);
+});
+
+test("sync: grades are never synced, and old copies are removed from the account", () => {
+  assert.equal(C.SYNC_KEYS.indexOf("gpa"), -1);
+  const gpa = { rows: [{ name: "Software Engineering", credits: 3, grade: "A+" }] };
+  // On this phone: kept on the phone, not sent up
+  let m = C.mergeSync({ data: { gpa: gpa, semWeeks: 16 }, at: { semWeeks: 5 } }, { data: { semWeeks: 16 }, at: { semWeeks: 5 } });
+  assert.equal("gpa" in m.data, false);
+  assert.equal(m.push, false);
+  // A copy saved in the account by an older version: the next sync sends data without it
+  m = C.mergeSync({ data: { semWeeks: 16 }, at: { semWeeks: 5 } }, { data: { semWeeks: 16, gpa: gpa }, at: { semWeeks: 5, gpa: 4 } });
+  assert.equal(m.push, true);
+  assert.equal("gpa" in m.data, false);
+  assert.equal(m.changed.length, 0);
 });
