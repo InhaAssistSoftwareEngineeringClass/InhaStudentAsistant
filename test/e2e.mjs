@@ -459,8 +459,72 @@ await check("Reminders: test button and calendar file with alarms", async () => 
   await page.screenshot({ path: path.join(out, "f10-schedule.png"), fullPage: true });
 });
 
+await check("Board (demo mode): sample posts, category filter, private info refused, new post on this phone", async () => {
+  await tab("board");
+  const st = await page.textContent("[data-testid=bd-status]");
+  if (!/^Demo mode/.test(st)) throw new Error("status: " + st);
+  expectEq(await page.locator("#bd-list .bd-post").count(), 3, "three sample posts");
+  await page.click("#bd-cats >> text=Housing");
+  expectEq(await page.locator("#bd-list .bd-post").count(), 1, "housing filter");
+  await page.click("#bd-cats >> text=All");
+  await page.click("[data-testid=bd-new]");
+  await page.selectOption("[data-testid=bd-cat]", "housing");
+  await page.fill("[data-testid=bd-title]", "Room for rent near the main gate");
+  await page.fill("[data-testid=bd-body]", "Call me on 010-9876-5432 for details");
+  await page.click("[data-testid=bd-submit]");
+  const err = await page.textContent("[data-testid=bd-error]");
+  if (!/phone numbers/.test(err)) throw new Error("error: " + err);
+  await page.fill("[data-testid=bd-body]", "One room in a two-room flat, 5 minutes from the main gate, from January.");
+  await page.fill("[data-testid=bd-contact]", "https://open.kakao.com/o/test");
+  await page.fill("[data-testid=bd-name]", "Test <b>user</b>");
+  await page.click("[data-testid=bd-submit]");
+  expectEq(await page.locator("#bd-list .bd-post").count(), 4, "new post listed");
+  const first = await page.textContent("#bd-list .bd-post >> nth=0");
+  if (!/Room for rent near the main gate/.test(first) || !/Only on this phone/.test(first) || !/Test <b>user<\/b>/.test(first)) throw new Error("post: " + first);
+  expectEq(await page.locator("#bd-list b").count(), 0, "name shown as text, not HTML");
+  await page.screenshot({ path: path.join(out, "f14-board.png"), fullPage: true });
+});
+
+await check("Board (connected): loads posts from the sheet, posts and reports through it", async () => {
+  const fake = { posts: [{ id: "a1", time: new Date().toISOString(), category: "question", title: "Where is the International Center?", body: "Which building and floor?", contact: "", name: "Mina" }], reports: [] };
+  const p2 = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await p2.addInitScript(() => {
+    let b; Object.defineProperty(window, "INHA_BOARD", { configurable: true, get: () => b,
+      set: (v) => { v.url = "https://script.google.com/macros/s/TEST/exec"; b = v; } });
+  });
+  if (offline) await p2.route(/^https?:\/\//, (r) => r.abort());
+  await p2.route(/^https:\/\/script\.google\.com\//, async (r) => {
+    const req = r.request();
+    if (req.method() === "GET") return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, posts: fake.posts }) });
+    const d = JSON.parse(req.postData());
+    if (d.action === "create") {
+      const post = { id: "n" + fake.posts.length, time: new Date().toISOString(), category: d.category, title: d.title, body: d.body, contact: d.contact, name: d.name };
+      fake.posts.unshift(post);
+      return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, post }) });
+    }
+    fake.reports.push(d.id);
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, reports: 1 }) });
+  });
+  await p2.goto(url + "#board");
+  await p2.waitForFunction(() => /^Updated/.test(document.querySelector("[data-testid=bd-status]").textContent));
+  expectEq(await p2.locator("#bd-list .bd-post").count(), 1, "post from the sheet");
+  await p2.click("[data-testid=bd-new]");
+  await p2.selectOption("[data-testid=bd-cat]", "event");
+  await p2.fill("[data-testid=bd-title]", "Board game night");
+  await p2.fill("[data-testid=bd-body]", "Friday 7 pm in the Student Center lounge. Everyone welcome.");
+  await p2.click("[data-testid=bd-submit]");
+  await p2.waitForFunction(() => /^Posted/.test(document.querySelector("[data-testid=bd-status]").textContent));
+  expectEq(fake.posts[0].title, "Board game night", "sent to the sheet");
+  expectEq(await p2.locator("#bd-list .bd-post").count(), 2, "listed");
+  await p2.click("#bd-list .bd-post >> nth=1 >> [data-testid=bd-report]");
+  await p2.waitForTimeout(200);
+  expectEq(fake.reports[0], "a1", "report sent");
+  expectEq(await p2.textContent("#bd-list .bd-post >> nth=1 >> [data-testid=bd-report]"), "Reported", "button updated");
+  await p2.close();
+});
+
 await check("Mobile: no horizontal scroll at 390px width (every tab)", async () => {
-  for (const t of ["campus", "courses", "schedule"]) {
+  for (const t of ["campus", "courses", "schedule", "board"]) {
     await tab(t);
     const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
     if (sw > cw) throw new Error(`${t}: scrollWidth ${sw} > clientWidth ${cw}`);
