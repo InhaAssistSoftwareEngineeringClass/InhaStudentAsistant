@@ -43,6 +43,10 @@ Tester for Tuymurod's features: **Zikrilloh** · Date: ______ · Device/browser:
 | T9 | Reminders | Turn reminders on, choose "Other time…" = 25 | Status says On; after reload it is still 25 | |
 | T10 | Share + free time | Share my timetable → open the link on the other member's phone → Compare free time | Common free times listed for each day | |
 | T11 | ⚠ Bad share link | Paste `hello` in "Or paste a friend's link" | "That doesn't look like an InhaAssist timetable link." | |
+| T12 | Find a room inside | Search `6호관` → Find a room inside → 3F → 326 | Photo of the 3rd-floor sign, line from the stairs beside 6-327, steps end "Room 326 is on your right" | |
+| T13 | Inside from a course | Courses → `ISE4133` → Show room (M-224) | M Building floor 2 map with the route to 224 | |
+| T14 | ⚠ Room not on the sign | 7호관 → type `302` → Show inside | "…not readable on our photo of the floor's sign." | |
+| T15 | Check on site | Stand at the stairs in 6.9호관 3F, follow the steps to a room | You reach the right door; note any wrong turn or wrong room position | |
 
 ## Problems found and fixes
 

@@ -474,3 +474,57 @@ button.small { min-height: 36px; padding: 6px 12px; font-size: .85rem; justify-s
   background: var(--surface); color: var(--ink);
 }
 .fr-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 360px; overflow-y: auto; }
+
+/* Find a room inside (building card) */
+.inside { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.inside h3 { margin: 0 0 8px; font-size: 1rem; }
+.inside .route-row input { flex: 1; min-width: 0; }
+.inside-floors { margin-top: 10px; }
+.room-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: 172px; overflow-y: auto; padding: 2px; }
+.room-chip {
+  min-height: 38px; min-width: 3.6em; padding: 6px 10px; font-size: .88rem; font-weight: 600;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
+}
+.room-chip:hover, .room-chip:focus-visible { border-color: var(--brand); color: var(--brand); }
+.floors ul li { align-items: center; }
+.floors .room-name { flex: 1; min-width: 0; }
+button.mini {
+  flex: none; min-height: 32px; padding: 4px 10px; font-size: .8rem;
+  background: var(--tint); color: var(--brand); border: 1px solid #b9cfee;
+}
+
+/* Directions inside: the sign photo with the route drawn on top */
+.indoor .route-row { margin-top: 8px; }
+.indoor-warn { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-ink); font-size: .85rem; }
+.indoor-view {
+  margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: #eef1f4;
+  overflow: auto; max-height: min(62vh, 520px); -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+}
+.indoor-canvas { position: relative; width: 100%; min-width: 100%; }
+.indoor-canvas img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+.indoor-canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.indoor-canvas .rt-casing { fill: none; stroke: #fff; stroke-width: 9px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: .9; }
+.indoor-canvas .rt-line { fill: none; stroke: var(--brand); stroke-width: 5px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.indoor-canvas .rt-flow { fill: none; stroke: #9cc3ff; stroke-width: 2.5px; stroke-linecap: round; stroke-dasharray: 2 12; vector-effect: non-scaling-stroke; animation: rt-flow 1s linear infinite; }
+@keyframes rt-flow { to { stroke-dashoffset: -14; } }
+.indoor-canvas .rt-last { stroke: #d92d20; stroke-width: 3px; stroke-dasharray: 5 5; vector-effect: non-scaling-stroke; }
+.indoor-canvas .mk-start circle { fill: var(--brand); stroke: #fff; stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.indoor-canvas .mk-room circle { fill: #d92d20; stroke: #fff; stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.indoor-canvas .mk-room .pulse { fill: rgba(217,45,32,.18); stroke: #d92d20; stroke-width: 2px; transform-box: fill-box; transform-origin: center; animation: rt-pulse 1.6s ease-out infinite; }
+@keyframes rt-pulse { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+.indoor-canvas .mk-room text { fill: #d92d20; font-weight: 800; paint-order: stroke; stroke: #fff; stroke-width: 4px; vector-effect: non-scaling-stroke; font-family: system-ui, sans-serif; }
+.indoor-canvas .ex { cursor: pointer; }
+.indoor-canvas .ex circle { fill: #fff; stroke: var(--brand); stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
+.indoor-canvas .ex-sign circle { stroke: #6b7280; stroke-dasharray: 3 2; }
+.indoor-canvas .ex:hover circle, .indoor-canvas .ex:focus circle { fill: var(--tint); }
+.indoor-tools { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.indoor-tools button { min-height: 38px; padding: 6px 12px; }
+.indoor-tools button[aria-label] { min-width: 44px; font-size: 1.1rem; }
+.indoor-legend { margin-left: auto; font-size: .78rem; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.indoor-legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-left: 6px; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); }
+.indoor-legend .lg-start { background: var(--brand); }
+.indoor-legend .lg-room { background: #d92d20; }
+.indoor-legend .lg-exit { background: #fff; box-shadow: 0 0 0 2px var(--brand); }
+.indoor-steps { font-size: .95rem; margin-top: 10px; }
+.indoor-steps li { padding: 3px 0; }
+@media (prefers-reduced-motion: reduce) { .indoor-canvas .rt-flow, .indoor-canvas .mk-room .pulse { animation: none; } }

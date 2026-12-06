@@ -10,6 +10,12 @@ numbers and names in `data/buildings.js` were read from these photos.
 | CCE-M-building-2F.jpg, -3F | Center for Continuing Education = M Building (평생교육관/미래융합대학) | 2021 |
 | B6-B9-2F.jpg … -6F, B6-7F.jpg | 6.9호관 (rooms 6-xxx = Building 6, 9-xxx = Building 9) | 2017 / 2021 |
 
+The same photos are the maps for **Find a room inside**: `tools/indoor/ann_*.py` marks the
+corridors, stairs and each room's position on every photo, and `python3 tools/indoor/build.py`
+crops them into `assets/floors/` and writes `data/indoor.js`. To add a floor: put the photo here,
+add its file name to `tools/indoor/common.py`, place the points with `tools/indoor/grid.py`, check
+with `tools/indoor/check.py`, then run `build.py` and `npm test`.
+
 Not used yet: 창업보육센터 B1 (Startup Incubation Center), which is not one of the app's places.
 
 Known gaps: the 9-4xx sign was too blurry (floor 4 copies the floor-3 numbering, as the team

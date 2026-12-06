@@ -62,6 +62,19 @@
         <p class="note" id="coord-note"></p>
         <button id="view-directory" type="button" data-testid="view-directory">View Directory</button>
 
+        <!-- Find a room inside: floor maps from the escape-plan signs -->
+        <div id="inside" class="inside" data-testid="inside" hidden>
+          <h3>Find a room inside</h3>
+          <form id="inside-form" class="route-row" autocomplete="off">
+            <label for="inside-room" class="sr-only">Room number</label>
+            <input id="inside-room" type="search" maxlength="14" placeholder="e.g. 326" data-testid="inside-room">
+            <button id="inside-go" type="submit" data-testid="inside-go">Show inside</button>
+          </form>
+          <div class="chip-row inside-floors" id="inside-floors" role="group" aria-label="Floor" data-testid="inside-floors"></div>
+          <div class="room-grid" id="inside-rooms" data-testid="inside-rooms"></div>
+          <p id="inside-msg" class="note-small" role="status" aria-live="polite" data-testid="inside-msg"></p>
+        </div>
+
         <!-- Walking directions -->
         <div class="directions" data-testid="directions">
           <h3>Walk there</h3>
@@ -84,6 +97,36 @@
             <a id="go-kakao" target="_blank" rel="noopener noreferrer" data-testid="go-kakao">Kakao Map</a> ·
             <a id="go-google" target="_blank" rel="noopener noreferrer" data-testid="go-google">Google Maps</a></p>
         </div>
+      </section>
+
+      <!-- Directions inside a building, drawn on the floor's escape-plan sign -->
+      <section id="indoor" class="card indoor" data-testid="indoor" hidden>
+        <div class="card-head">
+          <div>
+            <p class="kicker" id="indoor-kicker"></p>
+            <h2 id="indoor-title" data-testid="indoor-title"></h2>
+          </div>
+          <button type="button" class="close" id="indoor-close" aria-label="Close inside directions">✕</button>
+        </div>
+        <div class="route-row">
+          <label for="indoor-from" class="route-label">Start</label>
+          <select id="indoor-from" class="route-from" data-testid="indoor-from"></select>
+        </div>
+        <p id="indoor-warn" class="indoor-warn" data-testid="indoor-warn" hidden></p>
+        <div class="indoor-view" id="indoor-view" data-testid="indoor-view">
+          <div class="indoor-canvas" id="indoor-canvas">
+            <img id="indoor-img" alt="" decoding="async">
+            <svg id="indoor-svg" data-testid="indoor-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+        </div>
+        <div class="indoor-tools">
+          <button type="button" class="secondary" id="indoor-zoom-out" aria-label="Zoom out" data-testid="indoor-zoom-out">−</button>
+          <button type="button" class="secondary" id="indoor-zoom-in" aria-label="Zoom in" data-testid="indoor-zoom-in">+</button>
+          <button type="button" class="secondary" id="indoor-fit" data-testid="indoor-fit">Whole floor</button>
+          <span class="indoor-legend"><i class="lg-start"></i>Start <i class="lg-room"></i>Room <i class="lg-exit"></i>Other stairs</span>
+        </div>
+        <ol id="indoor-steps" class="route-steps indoor-steps" data-testid="indoor-steps"></ol>
+        <p class="note-small" id="indoor-credit" data-testid="indoor-credit"></p>
       </section>
 
       <!-- S2: floor directory -->
@@ -434,6 +477,8 @@
   <script src="src/reminders.js"></script>
   <script src="src/nav.js"></script>
   <script src="src/timetable.js"></script>
+  <script src="data/indoor.js"></script>
+  <script src="src/indoor.js"></script>
   <script src="data/board-config.js"></script>
   <script src="src/board.js"></script>
   <script src="src/app.js"></script>

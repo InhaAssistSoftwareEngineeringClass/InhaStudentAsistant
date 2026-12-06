@@ -480,6 +480,7 @@
       btn.textContent = "Data unavailable for this building";
     }
     $("directory").hidden = true;
+    setupInside(b);
 
     // Walking directions
     var links = S.directionsLinks(b);
@@ -503,10 +504,13 @@
     var found = S.findRoom(b, room);
     var floor = S.floorFromRoom(room);
     var floorText = floor === null ? "" : (String(floor).charAt(0) === "B" ? "basement " + floor : "Floor " + floor);
+    var inside = IN && ID ? IN.locate(ID, b.id, room) : null;
     if (found) {
       openDirectory(room);
-      showMessage("Room " + found.room.number + " is on Floor " + found.floor + " of " + b.nameEn +
-        " (" + found.room.nameEn + ").", false);
+      var nm = found.room.nameEn && !/^Room\b/.test(found.room.nameEn) ? " (" + found.room.nameEn + ")" : "";
+      showMessage("Room " + found.room.number + " is on Floor " + found.floor + " of " + b.nameEn + nm + "." +
+        (inside ? " The floor map below shows the way from the stairs." : ""), false);
+      if (inside) openIndoor(b, inside);
     } else if (S.hasDirectory(b)) {
       openDirectory("");
       showMessage("Room " + room + " is not in our list for " + b.nameEn + " yet." +
@@ -523,6 +527,7 @@
     current = null;
     $("building-card").hidden = true;
     $("directory").hidden = true;
+    $("indoor").hidden = true;
   }
 
   // ---------- S2: floor directory ----------
@@ -547,15 +552,251 @@
     list.innerHTML = floors.map(function (f) {
       return '<li data-floor="' + f.floor + '"><h3>Floor ' + f.floor + "</h3><ul>" +
         f.rooms.map(function (r) {
+          var mapped = insideRoom(current, f.floor, r.number);
           return '<li data-room="' + escapeHtml(r.number) + '"><span class="room-no">' +
-            escapeHtml(r.number) + "</span><span>" + escapeHtml(r.nameEn) +
-            ' <span class="room-ko">' + escapeHtml(r.nameKo) + "</span></span></li>";
+            escapeHtml(r.number) + "</span><span class=\"room-name\">" + escapeHtml(r.nameEn) +
+            ' <span class="room-ko">' + escapeHtml(r.nameKo) + "</span></span>" +
+            (mapped ? '<button type="button" class="mini" data-inside-floor="' + f.floor + '" data-inside-room="' +
+              escapeHtml(r.number) + '" aria-label="Show room ' + escapeHtml(r.number) + ' on the floor map">Map</button>' : "") +
+            "</li>";
         }).join("") + "</ul></li>";
     }).join("");
     var empty = $("dir-empty");
     empty.hidden = floors.length > 0;
     empty.textContent = floors.length ? "" : "No room matches “" + q.trim() + "” in this building.";
   }
+
+  $("floor-list").addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("[data-inside-room]") : null;
+    if (!t || !current) return;
+    var loc = IN.locate(ID, current.id, t.getAttribute("data-inside-room"), Number(t.getAttribute("data-inside-floor")));
+    if (loc) openIndoor(current, loc);
+  });
+
+  // ---------- Directions inside: the floor's escape-plan sign with the way drawn on it ----------
+  var IN = window.INDOOR_NAV, ID = window.INDOOR;
+  var indoor = { b: null, loc: null, zoom: 1, start: null, picked: false, floor: null };
+  var SVGNS = "http://www.w3.org/2000/svg";
+  var EXIT_ICON = { stairs: "🪜", lift: "🛗", entrance: "🚪", door: "🚪", sign: "📍" };
+
+  function insideRoom(b, floor, number) {
+    if (!IN || !ID || !b) return false;
+    var e = ID.buildings[b.id] && ID.buildings[b.id][floor];
+    return !!(e && e.rooms[String(number).toUpperCase()]);
+  }
+
+  function naturalSort(a, b) {
+    var na = parseInt(a, 10), nb = parseInt(b, 10);
+    if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+
+  function setupInside(b) {
+    $("indoor").hidden = true;
+    var floors = IN && ID ? IN.floorsOf(ID, b.id) : [];
+    $("inside").hidden = !floors.length;
+    if (!floors.length) return;
+    $("inside-room").value = "";
+    $("inside-msg").textContent = "Pick a floor and a room, or type the room number. " +
+      "Maps: the escape-plan signs on floors " + floors[0] + "–" + floors[floors.length - 1] + ".";
+    $("inside-floors").innerHTML = '<span class="chip-label">Floor</span><span>' + floors.map(function (f) {
+      return '<button type="button" class="chip" data-floor="' + f + '" aria-pressed="false">' + f + "F</button>";
+    }).join("") + "</span>";
+    pickInsideFloor(floors[0]);
+  }
+
+  function pickInsideFloor(f) {
+    indoor.floor = f;
+    Array.prototype.forEach.call($("inside-floors").querySelectorAll("[data-floor]"), function (c) {
+      var on = Number(c.getAttribute("data-floor")) === f;
+      c.className = "chip" + (on ? " on" : ""); c.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    var e = ID.buildings[current.id][f];
+    var names = {};
+    (current.floors || []).forEach(function (fl) {
+      if (fl.floor === f) fl.rooms.forEach(function (r) { names[r.number] = r.nameEn; });
+    });
+    $("inside-rooms").innerHTML = Object.keys(e.rooms).sort(naturalSort).map(function (n) {
+      var nm = names[n] && !/^Room\b/.test(names[n]) ? names[n] : "";
+      return '<button type="button" class="room-chip" data-room="' + escapeHtml(n) + '"' +
+        (nm ? ' title="' + escapeHtml(nm) + '"' : "") + ">" + escapeHtml(n) + "</button>";
+    }).join("");
+  }
+
+  $("inside-floors").addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("[data-floor]") : null;
+    if (t) pickInsideFloor(Number(t.getAttribute("data-floor")));
+  });
+  $("inside-rooms").addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("[data-room]") : null;
+    if (!t || !current) return;
+    var loc = IN.locate(ID, current.id, t.getAttribute("data-room"), indoor.floor);
+    if (loc) openIndoor(current, loc);
+  });
+  $("inside-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!current) return;
+    var raw = $("inside-room").value.trim();
+    if (!raw) { $("inside-msg").textContent = "Type a room number, for example 326."; return; }
+    var loc = IN.locate(ID, current.id, raw);
+    if (loc) { openIndoor(current, loc); return; }
+    var num = IN.cleanRoom(raw);
+    var missing = IN.floorsOf(ID, current.id).some(function (f) {
+      var m = ID.buildings[current.id][f].missing; return m && m.indexOf(num) >= 0;
+    });
+    $("inside-msg").textContent = missing
+      ? "Room " + num + " is in this building, but it is not readable on our photo of the floor's sign."
+      : "Room " + num + " is not on our floor maps of " + (current.shortEn || current.nameEn) + ". Check the number, or pick it from the list.";
+  });
+
+  function openIndoor(b, loc) {
+    indoor.b = b; indoor.loc = loc; indoor.picked = false;
+    var map = loc.map;
+    $("indoor").hidden = false;
+    $("indoor-kicker").textContent = (b.shortEn || b.nameEn) + " · Floor " + loc.floor;
+    $("indoor-title").textContent = "Room " + loc.room + roomName(b, loc);
+    var sel = $("indoor-from");
+    sel.innerHTML = IN.startChoices(map).map(function (x) {
+      return '<option value="' + escapeHtml(x.id) + '">' + (EXIT_ICON[x.kind] || "") + " " + escapeHtml(x.label) + "</option>";
+    }).join("");
+    var best = IN.bestStart(map, loc.point, routeOpts());
+    indoor.start = best ? best.exit.id : (map.exits[0] && map.exits[0].id);
+    sel.value = indoor.start;
+    var warn = [];
+    if (best && best.liftMissing) warn.push("No lift is marked on this floor's sign, so the route starts at the nearest stairs.");
+    if (loc.approx) warn.push(loc.approx);
+    $("indoor-warn").textContent = warn.join(" ");
+    $("indoor-warn").hidden = !warn.length;
+    $("indoor-credit").textContent = "Map: the team's photo of the escape-plan sign (" + map.sign + "). " +
+      "The line follows the corridors on the sign; distances are rough. Tap other stairs on the map to start from there.";
+    var img = $("indoor-img");
+    img.alt = "Floor plan of " + (b.shortEn || b.nameEn) + ", floor " + loc.floor;
+    var canvas = $("indoor-canvas");
+    canvas.style.aspectRatio = map.w + " / " + map.h;
+    indoor.zoom = null; // fit the route
+    if (img.getAttribute("src") !== map.img) img.src = map.img;
+    drawIndoor();
+    scrollToEl($("indoor"));
+  }
+
+  function roomName(b, loc) {
+    var f = (b.floors || []).filter(function (x) { return x.floor === loc.floor; })[0];
+    var r = f && f.rooms.filter(function (x) { return x.number === loc.room; })[0];
+    return r && r.nameEn && !/^Room\b/.test(r.nameEn) ? " · " + r.nameEn : "";
+  }
+
+  function el(name, attrs, parent) {
+    var n = document.createElementNS(SVGNS, name);
+    Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+
+  function routeBox(r) {
+    var xs = r.points.map(function (p) { return p[0]; }).concat([r.target[0]]);
+    var ys = r.points.map(function (p) { return p[1]; }).concat([r.target[1]]);
+    return { x0: Math.min.apply(null, xs), x1: Math.max.apply(null, xs), y0: Math.min.apply(null, ys), y1: Math.max.apply(null, ys) };
+  }
+
+  // Zoom so the whole route (start to room) fills the view, between "whole floor" and 3x.
+  function fitZoom(r) {
+    var map = indoor.loc.map, vw = $("indoor-view").clientWidth || 320;
+    var maxH = Math.min((window.innerHeight || 700) * 0.62, 520);
+    var bx = routeBox(r), pad = Math.max(map.w, map.h) * 0.07;
+    var zw = map.w / (bx.x1 - bx.x0 + 2 * pad);
+    var zh = maxH * map.w / (vw * (bx.y1 - bx.y0 + 2 * pad));
+    return Math.max(1, Math.min(3, zw, zh));
+  }
+
+  function drawIndoor() {
+    var loc = indoor.loc, map = loc.map;
+    var r = IN.route(map, indoor.start, loc.point);
+    indoor.route = r;
+    if (indoor.zoom === null) indoor.zoom = r ? fitZoom(r) : 1;
+    var svg = $("indoor-svg");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    svg.setAttribute("viewBox", "0 0 " + map.w + " " + map.h);
+    var u = Math.max(map.w, map.h) / 150;
+    var canvas = $("indoor-canvas");
+    canvas.style.width = (indoor.zoom * 100) + "%";
+
+    // Other places to start from (tap to use)
+    map.exits.forEach(function (x) {
+      if (r && x.id === r.exit.id) return;
+      var g = el("g", { "class": "ex ex-" + x.kind, "data-exit": x.id, role: "button", tabindex: "0" }, svg);
+      el("title", {}, g).textContent = "Start from: " + x.label;
+      el("circle", { cx: x.at[0], cy: x.at[1], r: u * 1.6 }, g);
+    });
+    var steps = $("indoor-steps");
+    steps.innerHTML = "";
+    if (!r) {
+      steps.innerHTML = "<li>No corridor on this sign connects that start to the room. Pick another start.</li>";
+      return;
+    }
+    var pts = r.points.map(function (p) { return p[0] + "," + p[1]; }).join(" ");
+    el("polyline", { points: pts, "class": "rt-casing" }, svg);
+    el("polyline", { points: pts, "class": "rt-line" }, svg);
+    el("polyline", { points: pts, "class": "rt-flow" }, svg);
+    el("line", { x1: r.door[0], y1: r.door[1], x2: r.target[0], y2: r.target[1], "class": "rt-last" }, svg);
+    // Start
+    var s = el("g", { "class": "mk-start" }, svg);
+    el("circle", { cx: r.exit.at[0], cy: r.exit.at[1], r: u * 2.2 }, s);
+    // Room: pulsing ring, pin, number
+    var t = el("g", { "class": "mk-room" }, svg);
+    el("circle", { cx: r.target[0], cy: r.target[1], r: u * 3.2, "class": "pulse" }, t);
+    el("circle", { cx: r.target[0], cy: r.target[1], r: u * 1.7 }, t);
+    var label = el("text", { x: r.target[0], y: r.target[1] - u * 3.1, "font-size": u * 3.4, "text-anchor": "middle" }, t);
+    label.textContent = loc.room;
+
+    IN.steps(map, r, { floor: loc.floor, label: "Room " + loc.room }).forEach(function (line) {
+      var li = document.createElement("li"); li.textContent = line; steps.appendChild(li);
+    });
+    centerOn(r);
+  }
+
+  function centerOn(r) {
+    var view = $("indoor-view"), map = indoor.loc.map;
+    var go = function () {
+      var k = $("indoor-canvas").clientWidth / map.w;
+      if (!k || !r) return;
+      var bx = routeBox(r);
+      view.scrollLeft = Math.max(0, (bx.x0 + bx.x1) / 2 * k - view.clientWidth / 2);
+      view.scrollTop = Math.max(0, (bx.y0 + bx.y1) / 2 * k - view.clientHeight / 2);
+    };
+    go();
+    if (window.requestAnimationFrame) requestAnimationFrame(go);
+  }
+  $("indoor-img").addEventListener("load", function () { if (indoor.route && !$("indoor").hidden) centerOn(indoor.route); });
+
+  $("indoor-from").addEventListener("change", function () {
+    indoor.start = this.value; indoor.picked = true; indoor.zoom = null; drawIndoor();
+  });
+  $("indoor-svg").addEventListener("click", function (e) {
+    var g = e.target.closest ? e.target.closest("[data-exit]") : null;
+    if (!g) return;
+    indoor.start = g.getAttribute("data-exit"); indoor.picked = true; indoor.zoom = null;
+    $("indoor-from").value = indoor.start;
+    drawIndoor();
+  });
+  function zoomBy(f) {
+    if (!indoor.loc) return;
+    var view = $("indoor-view"), c = $("indoor-canvas");
+    // keep the middle of the view in the middle while zooming
+    var mx = (view.scrollLeft + view.clientWidth / 2) / (c.clientWidth || 1);
+    var my = (view.scrollTop + view.clientHeight / 2) / (c.clientHeight || 1);
+    indoor.zoom = Math.max(1, Math.min(5, (indoor.zoom || 1) * f));
+    c.style.width = (indoor.zoom * 100) + "%";
+    view.scrollLeft = Math.max(0, mx * c.clientWidth - view.clientWidth / 2);
+    view.scrollTop = Math.max(0, my * c.clientHeight - view.clientHeight / 2);
+  }
+  $("indoor-zoom-in").addEventListener("click", function () { zoomBy(1.5); });
+  $("indoor-zoom-out").addEventListener("click", function () { zoomBy(1 / 1.5); });
+  $("indoor-fit").addEventListener("click", function () {
+    if (!indoor.loc) return;
+    indoor.zoom = 1; $("indoor-canvas").style.width = "100%";
+    $("indoor-view").scrollLeft = 0; $("indoor-view").scrollTop = 0;
+  });
+  $("indoor-close").addEventListener("click", function () { $("indoor").hidden = true; });
 
   // ---------- Courses and professors ----------
   function courseWhen(c) {
@@ -775,6 +1016,7 @@
   $("avoid-stairs").checked = load("avoidStairs", false) === true;
   $("avoid-stairs").addEventListener("change", function () {
     save("avoidStairs", $("avoid-stairs").checked);
+    if (indoor.loc && !$("indoor").hidden && !indoor.picked) openIndoor(indoor.b, indoor.loc);
     if (lastRoute && !$("route-info").hidden && !nav) $("show-route").click();
   });
   function setRouteInfo(text, isError, ok) {
