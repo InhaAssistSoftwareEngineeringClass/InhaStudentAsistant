@@ -44,6 +44,10 @@ watchErrors(page);
 await page.addInitScript(() => {
   let b; Object.defineProperty(window, "INHA_BOARD", { configurable: true, get: () => b, set: (v) => { v.url = ""; b = v; } });
 });
+// Tests never touch the team's real accounts project either: accounts are off unless a check
+// turns on the in-browser demo (freshPage({ cloud: true })).
+const accountsOff = () => { let c; Object.defineProperty(window, "INHA_CLOUD", { configurable: true, get: () => c, set: (v) => { v.url = ""; c = v; } }); };
+await page.addInitScript(accountsOff);
 // The welcome tour shows on a first visit; test pages skip it (one check below tests the tour itself).
 const skipTour = () => { try { localStorage.setItem("inhaassist.toured", "true"); } catch (e) {} };
 await page.addInitScript(skipTour);
@@ -57,7 +61,7 @@ async function freshPage(opts) {
   if (opts && opts.cloud) {
     // Accounts in demo mode: the same rules as the team's Supabase project, inside this browser.
     await p.addInitScript(() => { let c; Object.defineProperty(window, "INHA_CLOUD", { configurable: true, get: () => c, set: (v) => { v.demo = true; c = v; } }); });
-  }
+  } else await p.addInitScript(accountsOff);
   if (opts && opts.leaflet) {
     // The real map library from node_modules instead of the CDN (map tiles stay blocked offline).
     const dist = path.join(root, "node_modules", "leaflet", "dist");
@@ -663,6 +667,7 @@ await check("Share timetable: link opens on another phone; compare free time wit
   const link = await page.inputValue("[data-testid=share-link]");
   if (!/#t=[A-Za-z0-9_-]{20,}$/.test(link)) throw new Error("link: " + link);
   const p2 = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+  await p2.addInitScript(accountsOff);
   await p2.addInitScript(skipTour);
   if (offline) await p2.route((u) => external(u.href), (r) => r.abort());
   await p2.goto(url);
@@ -751,6 +756,7 @@ await check("Weather in the header: temperature and 'Rain at …: take an umbrel
   const body = JSON.stringify({ utc_offset_seconds: 32400, current: { temperature_2m: 7.6, weather_code: 3, precipitation: 0, is_day: 1 },
     hourly: { time, temperature_2m: temp, precipitation_probability: prob, precipitation: mm, weather_code: code } });
   const p3 = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+  await p3.addInitScript(accountsOff);
   await p3.addInitScript(skipTour);
   if (offline) await p3.route((u) => external(u.href), (r) => r.abort());
   await p3.route(/^https:\/\/api\.open-meteo\.com\//, (r) => r.fulfill({ contentType: "application/json", body }));
@@ -901,6 +907,7 @@ await check("Display: dark colours and larger text are saved on the phone", asyn
 await check("Board (connected): loads posts from the sheet, posts and reports through it", async () => {
   const fake = { posts: [{ id: "a1", time: new Date().toISOString(), category: "question", title: "Where is the International Center?", body: "Which building and floor?", contact: "", name: "Mina" }], reports: [] };
   const p2 = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+  await p2.addInitScript(accountsOff);
   await p2.addInitScript(skipTour);
   await p2.addInitScript(() => {
     let b; Object.defineProperty(window, "INHA_BOARD", { configurable: true, get: () => b,

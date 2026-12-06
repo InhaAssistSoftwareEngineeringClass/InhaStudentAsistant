@@ -22,7 +22,8 @@ insert into public.admins values ('x@inha.ac.kr');
 
 -- helpers to act as a user
 create or replace function public.t_as(uid text, email text) returns void language sql as $$
-  select set_config('request.jwt.claims', json_build_object('sub', uid, 'email', email, 'role', 'authenticated')::text, false);
+  select set_config('request.jwt.claims', json_build_object('sub', uid, 'email', email, 'role', 'authenticated',
+    'app_metadata', json_build_object('provider', 'google', 'providers', json_build_array('google')))::text, false);
 $$;
 grant execute on function public.t_as(text,text) to anon, authenticated;
 
@@ -83,11 +84,19 @@ select t_eq($$select count(*)::text from board_posts where id = '22222222-0000-0
 select t_rows($$delete from replies where post_id = '11111111-0000-0000-0000-000000000001'$$, 1);
 reset role;
 
+-- ===== an @inha.edu address typed into an email sign-up (not confirmed by Google) =====
+select set_config('request.jwt.claims', json_build_object('sub', 'cccccccc-0000-0000-0000-000000000003', 'email', 'fake@inha.edu', 'role', 'authenticated',
+  'app_metadata', json_build_object('provider', 'email', 'providers', json_build_array('email')))::text, false);
+set role authenticated;
+select t_fail($$insert into profiles (id, name) values ('cccccccc-0000-0000-0000-000000000003', 'Fake student')$$);
+select t_fail($$insert into posts (category, title, body) values ('other', 'Fake post', 'Typed an inha address')$$);
+reset role;
+
 -- ===== anon (not signed in) =====
 select set_config('request.jwt.claims', '', false); set role anon;
 select t_eq($$select name from board_posts where id = '11111111-0000-0000-0000-000000000001'$$, 'Aziz');
 select t_fail($$insert into posts (category, title, body) values ('other', 'Anonymous post', 'No account at all here')$$);
-select t_eq($$select count(*)::text from user_data$$, '0');
+select t_fail($$insert into user_data (user_id, data) values ('aaaaaaaa-0000-0000-0000-000000000001', '{}')$$);
 select t_fail($$insert into reports (post_id, user_id) values ('11111111-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001')$$);
 reset role;
 
