@@ -13,7 +13,7 @@
   })();
   var BUILDINGS = window.INHA_BUILDINGS;
   var S = window.InhaSearch;
-  var L = window.InhaLife;
+  var LIFE = window.InhaLife; // campus life helpers (not "L": that is Leaflet)
   var $ = function (id) { return document.getElementById(id); };
 
   var CAMPUS_CENTER = [37.4507, 126.6545];
@@ -1666,7 +1666,7 @@
     var btn = $("hdr-next");
     if (!btn || !RM) return;
     var now = new Date(), best = null, when;
-    var during = L ? L.classNow(classes, now) : null;
+    var during = LIFE ? LIFE.classNow(classes, now) : null;
     if (during) {
       best = { c: during.cls };
       when = "Now in class, until " + during.cls.end + " (" + during.left + " min left)";
@@ -2173,8 +2173,8 @@
         d.cls.start + " · " + placeLabel(d.cls.place), d.cls);
     });
     save("reminded", sent);
-    if (L) {
-      L.deadlineAlerts(deadlines, now.getTime(), dueSent).forEach(function (a) {
+    if (LIFE) {
+      LIFE.deadlineAlerts(deadlines, now.getTime(), dueSent).forEach(function (a) {
         a.keys.forEach(function (k) { dueSent[k] = true; });
         notify(a.text, (a.item.course ? a.item.course + ", " : "") + dueLabel(a.item.due), null);
       });
@@ -2398,7 +2398,7 @@
     return DAY_SHORT[d.getDay()] + " " + (d.getMonth() + 1) + "/" + d.getDate() + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
   }
   function renderDeadlines() {
-    if (!L || !deadlines) return;  // not set up yet during start-up
+    if (!LIFE || !deadlines) return;  // not set up yet during start-up
     var sel = $("dl-course"), keep = sel.value;
     sel.innerHTML = '<option value="">Other</option>' + courseNames().map(function (n) {
       return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + "</option>";
@@ -2407,10 +2407,10 @@
     var now = Date.now(), ul = $("dl-list");
     ul.innerHTML = "";
     var weekAgo = now - 7 * 86400e3;
-    var shown = L.sortDeadlines(deadlines).filter(function (d) { return d.due >= weekAgo || !d.done; });
+    var shown = LIFE.sortDeadlines(deadlines).filter(function (d) { return d.due >= weekAgo || !d.done; });
     shown = shown.filter(function (d) { return !d.done; }).concat(shown.filter(function (d) { return d.done; }));
     shown.forEach(function (d) {
-      var cd = L.countdown(d.due, now);
+      var cd = LIFE.countdown(d.due, now);
       var li = document.createElement("li");
       li.className = "dl " + (d.done ? "done" : cd.level) + (d.kind === "exam" ? " exam" : "");
       li.setAttribute("data-id", d.id);
@@ -2464,7 +2464,7 @@
   $("att-weeks").value = String(semWeeks);
   $("att-weeks").addEventListener("change", function () { semWeeks = parseInt($("att-weeks").value, 10) || 16; save("semWeeks", semWeeks); renderAttendance(); });
   function renderAttendance() {
-    if (!L || !absences) return;
+    if (!LIFE || !absences) return;
     var ul = $("att-list");
     ul.innerHTML = "";
     var byName = {};
@@ -2474,7 +2474,7 @@
     });
     Object.keys(byName).forEach(function (k) {
       var g = byName[k], n = absences[k] || 0;
-      var st = L.attendance(n, semWeeks * g.days.length);
+      var st = LIFE.attendance(n, semWeeks * g.days.length);
       var li = document.createElement("li");
       li.className = "att " + st.level;
       li.setAttribute("data-course", g.name);
@@ -2504,14 +2504,14 @@
   var GRADE_LIST = ["A+", "A0", "B+", "B0", "C+", "C0", "D+", "D0", "F", "P"];
   function saveGpa() { save("gpa", gpaState); }
   function renderGpaResult() {
-    var r = L.gpa(gpaState.rows, gpaState.prev);
+    var r = LIFE.gpa(gpaState.rows, gpaState.prev);
     var out = r.gpa === null ? "Add your courses with credits and grades." :
       "This semester: " + r.gpa.toFixed(2) + " (" + r.gpaCredits + " credits)";
     if (r.overall != null) out += ". Overall: " + r.overall.toFixed(2) + " (" + r.overallCredits + " credits)";
     $("gpa-result").textContent = out + (r.gpa === null ? "" : ".");
   }
   function renderGpa() {
-    if (!L) return;
+    if (!LIFE) return;
     var ul = $("gpa-rows");
     ul.innerHTML = "";
     if (!gpaState.rows.length) gpaState.rows.push({ name: "", credits: 3, grade: "" });
@@ -2558,7 +2558,7 @@
   });
 
   // ---------- "Meet me here": a link that opens a building or room with the way there ----------
-  function meetLink(b, room) { return location.href.split("#")[0] + L.meetHash(b.id, room); }
+  function meetLink(b, room) { return location.href.split("#")[0] + LIFE.meetHash(b.id, room); }
   function meetText(b, room) {
     return "Meet me at " + (room ? "room " + room + ", " : "") + b.nameEn + " (" + b.nameKo.replace(/\s*\(.*\)$/, "") + ").";
   }
@@ -2606,8 +2606,8 @@
 
   // A link opened on this phone: "#meet=B6/326" (from a friend) or "#b=B6" (from a door sign)
   function openLinkHash(hash) {
-    if (!L) return false;
-    var meet = L.parseMeet(hash), bid = L.parseBuildingHash(hash);
+    if (!LIFE) return false;
+    var meet = LIFE.parseMeet(hash), bid = LIFE.parseBuildingHash(hash);
     var b = byId(meet ? meet.id : bid);
     if (!b) return false;
     $("search-input").value = meet && meet.room ? meet.room : b.nameEn;
@@ -2627,7 +2627,7 @@
 
   // ---------- Door sign: a printable poster with a QR code ----------
   function openPoster(b) {
-    var url = location.href.split("#")[0] + L.buildingHash(b.id);
+    var url = location.href.split("#")[0] + LIFE.buildingHash(b.id);
     window.__inhaPoster = url; // read by e2e tests
     $("poster-sign").textContent = b.sign || "";
     $("poster-sign").setAttribute("data-len", String((b.sign || "").length));
