@@ -737,6 +737,13 @@
 
   // ---------- Walking directions: my location ----------
   var lastRoute = null;
+  // "Avoid stairs" (remembered on this phone): step-free ways for wheelchairs, luggage, bikes.
+  function routeOpts() { return { avoidSteps: $("avoid-stairs").checked }; }
+  $("avoid-stairs").checked = load("avoidStairs", false) === true;
+  $("avoid-stairs").addEventListener("change", function () {
+    save("avoidStairs", $("avoid-stairs").checked);
+    if (lastRoute && !$("route-info").hidden && !nav) $("show-route").click();
+  });
   function setRouteInfo(text, isError, ok) {
     var r = $("route-info");
     r.textContent = text;
@@ -765,14 +772,17 @@
   function showRoute(from, dest, startIsMe, startName) {
     var R = window.InhaRoute;
     var P = window.INHA_PATHS || { nodes: [], edges: [] };
-    var route = R.routeBetween(from, dest, P);
+    var route = R.routeBetween(from, dest, P, routeOpts());
     lastRoute = route;
     map.drawRoute(route, startIsMe);
     $("walk-actions").hidden = false;
     var mins = S.walkingMinutes(route.meters);
     var hasPaths = !!((P.pts && P.pts.length) || (P.nodes && P.nodes.length));
     if (route.viaPaths) {
-      setRouteInfo(S.formatDistance(route.meters) + " · about " + mins + " min walk along walkways and streets.", false, true);
+      var stairs = route.avoidSteps
+        ? (route.stairs ? " No step-free way was found: this route has stairs." : " No stairs on this route.")
+        : (route.stairs ? " Includes stairs." : "");
+      setRouteInfo(S.formatDistance(route.meters) + " · about " + mins + " min walk along walkways and streets." + stairs, false, true);
     } else if (route.short) {
       setRouteInfo("About " + S.formatDistance(route.meters) + " · " + mins + " min. It is close: walk straight across " +
         "(no mapped walkway joins these two places).", false, true);
@@ -914,7 +924,7 @@
       nav.off++;
       if (nav.off >= 2 && !nav.demo) { // two fixes in a row away from the line: new route from here
         var R = window.InhaRoute, P = window.INHA_PATHS || { nodes: [], edges: [] };
-        nav.route = R.routeBetween({ lat: lat, lng: lng }, nav.dest, P);
+        nav.route = R.routeBetween({ lat: lat, lng: lng }, nav.dest, P, routeOpts());
         nav.hint = 0; nav.off = 0; nav.voice = { started: true };
         lastRoute = nav.route;
         map.drawRoute(nav.route, true);
@@ -985,7 +995,7 @@
     if (voiceOn && canSpeak()) { try { speechSynthesis.speak(new SpeechSynthesisUtterance("")); } catch (e) {} }
     whereAmI(function (me) {
       var R = window.InhaRoute, P = window.INHA_PATHS || { nodes: [], edges: [] };
-      beginWalk(R.routeBetween(me, dest, P), dest, false);
+      beginWalk(R.routeBetween(me, dest, P, routeOpts()), dest, false);
       nav.watch = navigator.geolocation.watchPosition(function (pos) {
         var c = pos.coords;
         onWalkPosition(c.latitude, c.longitude, c.accuracy,

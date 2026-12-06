@@ -411,3 +411,6 @@ body.navigating main { padding-bottom: calc(var(--tabbar-h) + 190px + env(safe-a
 .bd-post .meta a { overflow-wrap: anywhere; }
 .bd-post .report { background: transparent; color: var(--muted); padding: 4px 6px; min-height: 32px; font-weight: 400; font-size: .82rem; }
 .bd-post .report[disabled] { opacity: .7; }
+
+.avoid { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: .9rem; color: var(--ink); min-height: 32px; }
+.avoid input { width: 20px; height: 20px; accent-color: var(--brand); }
