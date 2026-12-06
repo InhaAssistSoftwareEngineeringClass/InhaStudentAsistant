@@ -9,9 +9,9 @@
  *   still show offline.
  * - Class reminders: tapping a reminder notification opens the app on the Schedule tab.
  */
-var VERSION = "inhaassist-v16";
+var VERSION = "inhaassist-v17";
 var APP_FILES = [
-  "./", "index.html", "styles.css", "src/app.js", "src/search.js", "src/route.js", "src/courses.js", "src/reminders.js", "src/nav.js", "src/timetable.js", "src/indoor.js", "src/voice.js", "src/weather.js", "src/campuslife.js", "src/board.js", "data/board-config.js", "data/buildings.js", "data/indoor.js", "data/paths.js", "data/courses.js",
+  "./", "index.html", "styles.css", "src/app.js", "src/search.js", "src/route.js", "src/courses.js", "src/reminders.js", "src/nav.js", "src/timetable.js", "src/indoor.js", "src/voice.js", "src/weather.js", "src/campuslife.js", "src/board.js", "data/board-config.js", "src/cloud.js", "src/cloud-client.js", "data/cloud-config.js", "data/buildings.js", "data/indoor.js", "data/paths.js", "data/courses.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png",
   "icons/apple-touch-icon.png", "assets/logo.svg",
   "assets/fonts/barlow-latin-400-normal.woff2", "assets/fonts/barlow-latin-500-normal.woff2",

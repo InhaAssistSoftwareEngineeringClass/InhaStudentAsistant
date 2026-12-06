@@ -44,6 +44,10 @@ watchErrors(page);
 await page.addInitScript(() => {
   let b; Object.defineProperty(window, "INHA_BOARD", { configurable: true, get: () => b, set: (v) => { v.url = ""; b = v; } });
 });
+// Tests never touch the team's real accounts project either: accounts are off unless a check
+// turns on the in-browser demo (freshPage({ cloud: true })).
+const accountsOff = () => { let c; Object.defineProperty(window, "INHA_CLOUD", { configurable: true, get: () => c, set: (v) => { v.url = ""; c = v; } }); };
+await page.addInitScript(accountsOff);
 // The welcome tour shows on a first visit; test pages skip it (one check below tests the tour itself).
 const skipTour = () => { try { localStorage.setItem("inhaassist.toured", "true"); } catch (e) {} };
 await page.addInitScript(skipTour);
@@ -54,6 +58,10 @@ async function freshPage(opts) {
   if (!(opts && opts.tour)) await p.addInitScript(skipTour);
   await p.addInitScript(() => { let b; Object.defineProperty(window, "INHA_BOARD", { configurable: true, get: () => b, set: (v) => { v.url = ""; b = v; } }); });
   if (offline) await p.route((u) => external(u.href), (r) => r.abort());
+  if (opts && opts.cloud) {
+    // Accounts in demo mode: the same rules as the team's Supabase project, inside this browser.
+    await p.addInitScript(() => { let c; Object.defineProperty(window, "INHA_CLOUD", { configurable: true, get: () => c, set: (v) => { v.demo = true; c = v; } }); });
+  } else await p.addInitScript(accountsOff);
   if (opts && opts.leaflet) {
     // The real map library from node_modules instead of the CDN (map tiles stay blocked offline).
     const dist = path.join(root, "node_modules", "leaflet", "dist");
@@ -659,6 +667,7 @@ await check("Share timetable: link opens on another phone; compare free time wit
   const link = await page.inputValue("[data-testid=share-link]");
   if (!/#t=[A-Za-z0-9_-]{20,}$/.test(link)) throw new Error("link: " + link);
   const p2 = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+  await p2.addInitScript(accountsOff);
   await p2.addInitScript(skipTour);
   if (offline) await p2.route((u) => external(u.href), (r) => r.abort());
   await p2.goto(url);
@@ -747,6 +756,7 @@ await check("Weather in the header: temperature and 'Rain at …: take an umbrel
   const body = JSON.stringify({ utc_offset_seconds: 32400, current: { temperature_2m: 7.6, weather_code: 3, precipitation: 0, is_day: 1 },
     hourly: { time, temperature_2m: temp, precipitation_probability: prob, precipitation: mm, weather_code: code } });
   const p3 = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+  await p3.addInitScript(accountsOff);
   await p3.addInitScript(skipTour);
   if (offline) await p3.route((u) => external(u.href), (r) => r.abort());
   await p3.route(/^https:\/\/api\.open-meteo\.com\//, (r) => r.fulfill({ contentType: "application/json", body }));
@@ -897,6 +907,7 @@ await check("Display: dark colours and larger text are saved on the phone", asyn
 await check("Board (connected): loads posts from the sheet, posts and reports through it", async () => {
   const fake = { posts: [{ id: "a1", time: new Date().toISOString(), category: "question", title: "Where is the International Center?", body: "Which building and floor?", contact: "", name: "Mina" }], reports: [] };
   const p2 = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+  await p2.addInitScript(accountsOff);
   await p2.addInitScript(skipTour);
   await p2.addInitScript(() => {
     let b; Object.defineProperty(window, "INHA_BOARD", { configurable: true, get: () => b,
@@ -931,6 +942,155 @@ await check("Board (connected): loads posts from the sheet, posts and reports th
   expectEq(fake.reports[0], "a1", "report sent");
   expectEq(await p2.textContent("#bd-list .bd-post >> nth=1 >> [data-testid=bd-report]"), "Reported", "button updated");
   await p2.close();
+});
+
+// A small photo made in the page (what a phone camera would give, only smaller).
+async function testPhoto(p, color) {
+  const b64 = await p.evaluate((c) => { const cv = document.createElement("canvas"); cv.width = 1600; cv.height = 1200;
+    const x = cv.getContext("2d"); x.fillStyle = c; x.fillRect(0, 0, 1600, 1200); x.fillStyle = "#FFC629"; x.beginPath(); x.arc(800, 600, 380, 0, 7); x.fill();
+    return cv.toDataURL("image/png").split(",")[1]; }, color);
+  return { name: "photo.png", mimeType: "image/png", buffer: Buffer.from(b64, "base64") };
+}
+async function demoSignIn(p, email) {
+  await p.click("[data-testid=settings-btn]");
+  await p.fill("[data-testid=acct-demo-email]", email);
+  await p.click("[data-testid=acct-signin]");
+}
+
+await check("Accounts: only Inha Google accounts; profile shown on posts", async () => {
+  const f = await freshPage({ cloud: true });
+  await f.goto(url + "#board");
+  // Signed out: "New post" asks to sign in
+  await f.click("[data-testid=bd-new]");
+  expectEq(await f.isVisible("[data-testid=settings]"), true, "account sheet opens");
+  if (!/Sign in with your Inha Google account to post/.test(await f.textContent("[data-testid=acct-msg]"))) throw new Error("sign-in prompt");
+  // A Gmail account is refused
+  await f.fill("[data-testid=acct-demo-email]", "someone@gmail.com");
+  await f.click("[data-testid=acct-signin]");
+  await f.waitForFunction(() => /not an Inha account/.test(document.querySelector("[data-testid=acct-msg]").textContent));
+  expectEq(await f.isVisible("[data-testid=acct-out]"), true, "still signed out");
+  // Inha account: asked for a profile first
+  await f.fill("[data-testid=acct-demo-email]", "tuymurod@inha.edu");
+  await f.click("[data-testid=acct-signin]");
+  await f.waitForSelector("[data-testid=profile-form]", { state: "visible" });
+  await f.fill("[data-testid=pf-name]", "Tuymurod");
+  await f.fill("[data-testid=pf-major]", "ISE");
+  await f.fill("[data-testid=pf-country]", "Uzbekistan");
+  await f.fill("[data-testid=pf-languages]", "Uzbek, Russian, English");
+  await f.click("[data-testid=pf-save]");
+  await f.waitForSelector("[data-testid=profile-form]", { state: "hidden" });
+  expectEq(await f.textContent("[data-testid=acct-name]"), "Tuymurod · ISE · Uzbekistan", "account line");
+  expectEq(await f.textContent("[data-testid=hdr-initial]"), "T", "initial on the settings button");
+  await f.screenshot({ path: path.join(out, "f23-account.png") });
+  await f.click("#settings-close");
+  await f.close();
+});
+
+await check("Board with accounts: photos, edit, replies, delete", async () => {
+  const f = await freshPage({ cloud: true });
+  await f.goto(url + "#board");
+  await demoSignIn(f, "tuymurod@inha.edu");
+  await f.waitForSelector("[data-testid=profile-form]", { state: "visible" });
+  await f.fill("[data-testid=pf-name]", "Tuymurod"); await f.fill("[data-testid=pf-country]", "Uzbekistan");
+  await f.click("[data-testid=pf-save]");
+  await f.waitForSelector("[data-testid=profile-form]", { state: "hidden" });
+  await f.click("#settings-close");
+  // New post with two photos
+  await f.click("[data-testid=bd-new]");
+  expectEq(await f.isVisible("[data-testid=bd-name]"), false, "no name field (profile is used)");
+  if (!/Posting as Tuymurod · Uzbekistan/.test(await f.textContent("[data-testid=bd-as]"))) throw new Error("posting as");
+  await f.selectOption("[data-testid=bd-cat]", "lost");
+  await f.fill("[data-testid=bd-title]", "Found a blue umbrella in 6-326");
+  await f.fill("[data-testid=bd-body]", "Left after the 12:00 class on Tuesday. It is at the 6호관 office now.");
+  await f.setInputFiles("[data-testid=bd-photos]", [await testPhoto(f, "#1F6FD1"), await testPhoto(f, "#0B2A5B")]);
+  expectEq(await f.locator("[data-testid=bd-thumbs] li").count(), 2, "two thumbnails");
+  await f.setInputFiles("[data-testid=bd-photos]", [await testPhoto(f, "#C43"), await testPhoto(f, "#3a3")]);
+  expectEq(await f.locator("[data-testid=bd-thumbs] li").count(), 3, "at most three photos");
+  if (!/Up to 3 photos/.test(await f.textContent("[data-testid=bd-error]"))) throw new Error("photo limit message");
+  await f.locator("[data-testid=bd-thumbs] li >> nth=2 >> .thumb-x").click();
+  await f.click("[data-testid=bd-submit]");
+  await f.waitForFunction(() => /Posted/.test(document.querySelector("[data-testid=bd-status]").textContent));
+  const post = f.locator(".bd-post", { hasText: "Found a blue umbrella" });
+  expectEq(await post.locator("[data-testid=bd-post-photos] img").count(), 2, "photos on the post");
+  if (!/Tuymurod · Uzbekistan/.test(await post.locator(".author").textContent())) throw new Error("author line");
+  // The photo was shrunk on the phone before upload (demo keeps 640 px)
+  const w = await post.locator("[data-testid=bd-post-photos] img >> nth=0").evaluate((i) => i.naturalWidth);
+  if (w > 640) throw new Error("photo not resized: " + w);
+  await post.locator("[data-testid=bd-post-photos] button >> nth=0").click();
+  expectEq(await f.isVisible("[data-testid=photo-view]"), true, "photo opens full size");
+  await f.keyboard.press("Escape");
+  expectEq(await f.isVisible("[data-testid=photo-view]"), false, "Escape closes it");
+  // Edit: new title, drop one photo
+  await post.locator("[data-testid=bd-edit]").click();
+  expectEq(await f.textContent("#bd-form-title"), "Edit post", "edit form");
+  expectEq(await f.locator("[data-testid=bd-thumbs] li").count(), 2, "current photos shown");
+  await f.locator("[data-testid=bd-thumbs] li >> nth=1 >> .thumb-x").click();
+  await f.fill("[data-testid=bd-title]", "Found a blue umbrella in 6-326 (still here)");
+  await f.click("[data-testid=bd-submit]");
+  await f.waitForFunction(() => /Changes saved/.test(document.querySelector("[data-testid=bd-status]").textContent));
+  const edited = f.locator(".bd-post", { hasText: "(still here)" });
+  expectEq(await edited.locator("[data-testid=bd-post-photos] img").count(), 1, "one photo left");
+  if (!/edited/.test(await edited.locator(".bd-top").textContent())) throw new Error("edited mark");
+  // Reply
+  await edited.locator("[data-testid=bd-replies-btn]").click();
+  await edited.locator("[data-testid=bd-reply-text]").fill("Call me at 010-1234-5678");
+  await edited.locator("[data-testid=bd-reply-send]").click();
+  if (!/phone numbers/.test(await edited.locator(".bd-reply-form .message").textContent())) throw new Error("private reply allowed");
+  await edited.locator("[data-testid=bd-reply-text]").fill("It's mine! I'll pick it up after 3 pm.");
+  await edited.locator("[data-testid=bd-reply-send]").click();
+  await f.waitForFunction(() => /Replies \(1\)/.test(document.body.textContent));
+  await f.waitForSelector(".bd-reply");
+  if (!/It's mine/.test(await f.textContent(".bd-reply"))) throw new Error("reply shown");
+  await f.screenshot({ path: path.join(out, "f24-board-photos.png"), fullPage: true });
+  // Another student sees it but cannot edit or delete it
+  await f.click("[data-testid=settings-btn]"); await f.click("[data-testid=acct-signout]"); await f.click("#settings-close");
+  await demoSignIn(f, "bao@inha.edu");
+  await f.waitForSelector("[data-testid=profile-form]", { state: "visible" });
+  await f.click("#settings-close");
+  const other = f.locator(".bd-post", { hasText: "(still here)" });
+  expectEq(await other.locator("[data-testid=bd-edit]").count(), 0, "no Edit for others");
+  expectEq(await other.locator("[data-testid=bd-report]").count(), 1, "Report for others");
+  // Back as the author: delete needs a second tap
+  await f.click("[data-testid=settings-btn]"); await f.click("[data-testid=acct-signout]"); await f.click("#settings-close");
+  await demoSignIn(f, "tuymurod@inha.edu");
+  await f.click("#settings-close");
+  const mine = f.locator(".bd-post", { hasText: "(still here)" });
+  await mine.locator("[data-testid=bd-delete]").click();
+  expectEq(await mine.locator("[data-testid=bd-delete]").textContent(), "Tap again to delete", "confirm step");
+  await mine.locator("[data-testid=bd-delete]").click();
+  await f.waitForFunction(() => /Post deleted/.test(document.querySelector("[data-testid=bd-status]").textContent));
+  expectEq(await f.locator(".bd-post", { hasText: "(still here)" }).count(), 0, "post gone");
+  await f.close();
+});
+
+await check("Sync: classes and deadlines follow you to another device", async () => {
+  const a = await freshPage({ cloud: true });
+  await a.goto(url + "#schedule");
+  await demoSignIn(a, "tuymurod@inha.edu");
+  await a.waitForSelector("[data-testid=profile-form]", { state: "visible" });
+  await a.fill("[data-testid=pf-name]", "Tuymurod"); await a.click("[data-testid=pf-save]");
+  await a.waitForSelector("[data-testid=profile-form]", { state: "hidden" });
+  await a.click("#settings-close");
+  await a.evaluate(() => {
+    localStorage.setItem("inhaassist.classes", JSON.stringify([{ id: 11, name: "Software Engineering", day: 2, start: "12:00", end: "13:15", place: "M-224" }]));
+  });
+  await a.reload();
+  await a.fill("[data-testid=dl-title]", "Final report");
+  await a.click("[data-testid=dl-add]");
+  await a.waitForFunction(() => { try { const d = JSON.parse(localStorage.getItem("inhaassist.demo-cloud")); const u = Object.values(d.userData)[0]; return u && u.data.deadlines && u.data.deadlines.length === 1 && u.data.classes.length === 1; } catch (e) { return false; } }, null, { timeout: 8000 });
+  const server = await a.evaluate(() => localStorage.getItem("inhaassist.demo-cloud"));
+  await a.close();
+  // A second phone: empty, then signs in with the same account
+  const b = await freshPage({ cloud: true });
+  await b.addInitScript((db) => { if (!localStorage.getItem("inhaassist.demo-cloud")) localStorage.setItem("inhaassist.demo-cloud", db); }, server.replace(/"user":\{[^}]*\}/, '"user":null'));
+  await b.goto(url + "#schedule");
+  expectEq(await b.locator("[data-testid=dl-list] li.dl").count(), 0, "empty before sign-in");
+  await demoSignIn(b, "tuymurod@inha.edu");
+  await b.waitForFunction(() => document.querySelectorAll("[data-testid=dl-list] li.dl").length === 1, null, { timeout: 8000 });
+  if (!/Final report/.test(await b.textContent("[data-testid=dl-list]"))) throw new Error("deadline synced");
+  if (!/Software Engineering/.test(await b.textContent("#class-list"))) throw new Error("class synced");
+  if (!/Synced today at/.test(await b.textContent("[data-testid=acct-sync]"))) throw new Error("sync time shown");
+  await b.close();
 });
 
 await check("Map library: the satellite map starts with no script errors (Leaflet)", async () => {
