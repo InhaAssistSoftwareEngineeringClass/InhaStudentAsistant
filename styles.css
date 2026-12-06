@@ -30,7 +30,7 @@
   --accent-fill: #0B2A5B;  /* selected chips and segments */
   --accent-fill-ink: #ffffff;
   --field-line: #C5CFDC;
-  --build: 16;           /* must match BUILD in src/app.js (stale-stylesheet guard) */
+  --build: 17;           /* must match BUILD in src/app.js (stale-stylesheet guard) */
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; } /* elements below set display, which would override hidden */
@@ -852,6 +852,87 @@ body.poster-open { overflow: hidden; }
 .gpa summary h2::after { content: " ▾"; color: var(--muted); font-size: .9rem; }
 .gpa summary .sub { display: block; }
 .gpa[open] summary h2::after { content: " ▴"; }
+
+/* ---------- Account (settings sheet) ---------- */
+.hdr-btn { position: relative; }
+.hdr-initial {
+  position: absolute; right: -3px; bottom: -3px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  background: var(--signal); color: #0B2A5B; font: 700 .7rem/18px var(--font-sign); text-align: center;
+  box-shadow: 0 0 0 2px var(--brand);
+}
+.acct { border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 4px; }
+.acct h3, .sheet-sub { margin: 10px 0 2px; font: 600 1rem/1.2 var(--font-sign); color: var(--accent-ink); }
+.acct .note-small { margin-top: 4px; }
+.acct .message { margin: 8px 0; }
+.acct-demo { display: grid; gap: 4px; margin-top: 10px; }
+.acct-demo input, .profile-form input { font-size: 16px; padding: 10px 12px; border: 1px solid var(--field-line); border-radius: 10px; background: var(--surface); color: var(--ink); }
+.google-btn {
+  width: 100%; margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  background: #fff; color: #1f1f1f; border: 1px solid #747775; font-weight: 600;
+}
+.google-btn svg { width: 20px; height: 20px; flex: none; }
+.google-btn:disabled { background: #fff; color: #9aa0a6; }
+.acct-who { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+.acct-who > div { display: grid; min-width: 0; }
+.acct-who strong { overflow-wrap: anywhere; }
+.acct-avatar {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  background: #0B2A5B; color: var(--signal); font: 700 1.3rem/1 var(--font-sign);
+}
+.acct-email { font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+.acct .card-actions { margin-top: 10px; }
+.profile-form { margin-top: 12px; }
+
+/* ---------- Board with accounts: photos, replies, edit ---------- */
+.bd-photo-row { display: grid; gap: 8px; }
+.bd-photo-row .lbl { font-size: .85rem; color: var(--muted); }
+.bd-thumbs { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.bd-thumbs[hidden] { display: none; }
+.bd-thumbs li { position: relative; width: 84px; height: 84px; border-radius: 10px; overflow: hidden; background: var(--tint); }
+.bd-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb-x {
+  position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 50%;
+  background: rgba(8,20,44,.72); color: #fff; font-size: .8rem; line-height: 28px;
+}
+.file-btn {
+  position: relative; justify-self: start; display: inline-flex !important; align-items: center; min-height: 44px; padding: 10px 14px;
+  border: 1px solid var(--accent-ink); border-radius: var(--radius); color: var(--accent-ink) !important; font-weight: 600; font-size: .95rem !important; cursor: pointer;
+}
+.file-btn[hidden] { display: none !important; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.file-btn:focus-within { outline: 3px solid var(--signal); outline-offset: 2px; }
+.bd-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+.bd-photo { padding: 0; min-height: 0; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--tint); }
+.bd-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bd-photos.n1 { grid-template-columns: 1fr; }
+.bd-photos.n1 .bd-photo { aspect-ratio: 4 / 3; max-height: 280px; }
+.bd-photos.n2 { grid-template-columns: 1fr 1fr; }
+.bd-post .who { display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; min-width: 0; }
+.bd-post .author { color: var(--ink); font-weight: 600; }
+.bd-acts { display: inline-flex; gap: 2px; align-items: center; flex-wrap: wrap; }
+.link-act {
+  background: transparent; color: var(--accent-ink); min-height: 36px; padding: 4px 8px; font-size: .85rem; font-weight: 600;
+}
+.link-act.danger { color: var(--err-ink); }
+.bd-replies { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); display: grid; gap: 8px; }
+.bd-reply-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.bd-reply { background: var(--bg); border-radius: 10px; padding: 8px 10px; }
+.bd-reply-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: .82rem; color: var(--muted); }
+.bd-reply-top strong { color: var(--ink); }
+.bd-reply-top .link-act { margin-left: auto; min-height: 32px; }
+.bd-reply .body { margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.bd-reply-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+.bd-reply-form textarea {
+  font: inherit; font-size: 16px; padding: 10px; border: 1px solid var(--field-line); border-radius: 10px;
+  background: var(--surface); color: var(--ink); resize: vertical; min-height: 44px;
+}
+.bd-reply-form .message { grid-column: 1 / -1; margin: 0; }
+
+/* Full-size photo */
+.photo-view { position: fixed; inset: 0; z-index: 5200; background: rgba(4,10,22,.92); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.photo-view[hidden] { display: none; }
+.photo-view img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+.photo-view .close { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: 10px; background: rgba(255,255,255,.14); color: #fff; }
 
 /* ---------- Larger text ---------- */
 html[data-text="large"] { font-size: 112.5%; }

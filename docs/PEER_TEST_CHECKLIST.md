@@ -60,6 +60,12 @@ Tester for Tuymurod's features: **Zikrilloh** · Date: ______ · Device/browser:
 | T26 | Now in class | During one of your classes, look at the header | "Now in class, until HH:MM (N min left)" with the room | |
 | T27 | First-time tour | Open the app in a new private window | Three tour screens; Skip or Done; not shown again after reload; ⚙ → Show the tour again | |
 | T28 | Dark mode / larger text | ⚙ → Dark, Large → reload | Dark colours and bigger text stay after reload; every tab readable | |
+| T29 | Sign in (Inha only) | ⚙ → Sign in with Inha Google → choose a personal Gmail account | "… is not an Inha account"; still signed out | |
+| T30 | Sign in + profile | ⚙ → Sign in with Inha Google → your …@inha.edu account → add name, major, country | Back in the app signed in; your initial on the ⚙ button | |
+| T31 | Post with photos | Board → New post → 2 photos from the phone's camera roll → Post | Post shows both photos and your profile line; tap a photo → full size | |
+| T32 | Edit / delete | On your post: Edit → change the title, remove a photo → Save; then Delete → Tap again | "edited" shown; then the post is gone. Other members see no Edit/Delete on your post | |
+| T33 | Replies | Other member: Replies → write a reply; try one with a phone number | Reply shows with their name; the phone number is refused | |
+| T34 | Sync | Add a class and a deadline on the phone, then sign in on the laptop | The class and the deadline appear on the laptop within a few seconds | |
 
 ## Problems found and fixes
 
