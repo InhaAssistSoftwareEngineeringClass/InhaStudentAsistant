@@ -20,7 +20,8 @@
   var MAX_PHOTOS = 3, MAX_PHOTO_BYTES = 20 * 1024 * 1024, PHOTO_PX = 1280;
   var LIMITS = { name: 30, major: 40, country: 40, languages: 60, reply: 500 };
   // What follows you from phone to laptop when you sign in (localStorage keys without the prefix).
-  var SYNC_KEYS = ["classes", "deadlines", "absences", "semWeeks", "gpa", "saved", "friends"];
+  // Grades (the GPA calculator) are left out on purpose: they stay only on the phone.
+  var SYNC_KEYS = ["classes", "deadlines", "absences", "semWeeks", "saved", "friends"];
 
   function isInhaEmail(email, domains) {
     var m = String(email || "").trim().toLowerCase().match(/^[^@\s]+@([^@\s]+)$/);
@@ -101,6 +102,8 @@
     var ld = local.data || {}, la = local.at || {}, rd = remote.data || {}, ra = remote.at || {};
     var data = {}, at = {}, push = false, changed = [];
     now = now || Date.now();
+    // Kinds of data that are no longer synced (such as grades) are removed from the account.
+    if (Object.keys(rd).some(function (k) { return SYNC_KEYS.indexOf(k) < 0; })) push = true;
     SYNC_KEYS.forEach(function (k) {
       var lv = ld[k], rv = rd[k], lt = la[k] || 0, rt = ra[k] || 0;
       if (lv === undefined && rv === undefined) return;

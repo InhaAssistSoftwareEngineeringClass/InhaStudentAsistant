@@ -106,4 +106,19 @@ select t_rows($$delete from storage.objects where name = 'aaaaaaaa-0000-0000-000
 select t_rows($$delete from posts where id = '11111111-0000-0000-0000-000000000001'$$, 1);
 select t_eq($$select (data->'classes')::text from user_data$$, '[1]');
 reset role;
+
+-- ===== B deletes their account: everything of B goes, A's data stays =====
+select t_as('bbbbbbbb-0000-0000-0000-000000000002', 'b@inha.edu'); set role authenticated;
+select public.delete_my_account();
+reset role;
+select t_eq($$select count(*)::text from auth.users where id = 'bbbbbbbb-0000-0000-0000-000000000002'$$, '0');
+select t_eq($$select count(*)::text from profiles where id = 'bbbbbbbb-0000-0000-0000-000000000002'$$, '0');
+select t_eq($$select count(*)::text from posts where user_id = 'bbbbbbbb-0000-0000-0000-000000000002'$$, '0');
+select t_eq($$select count(*)::text from reports where user_id = 'bbbbbbbb-0000-0000-0000-000000000002'$$, '0');
+select t_eq($$select count(*)::text from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'$$, '1');
+select t_eq($$select count(*)::text from user_data where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'$$, '1');
+-- a visitor cannot call it
+select set_config('request.jwt.claims', '', false); set role anon;
+select t_fail($$select public.delete_my_account()$$);
+reset role;
 select 'ALL RLS CHECKS PASSED' as result;
