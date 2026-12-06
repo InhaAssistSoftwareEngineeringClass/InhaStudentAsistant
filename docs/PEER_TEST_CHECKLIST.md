@@ -24,7 +24,7 @@ Tester for Zikrilloh's features: **Tuymurod** · Date: ______ · Device/browser:
 | Z6 | Avoid stairs | Tick "Avoid stairs" | Route redrawn, "No stairs on this route." | |
 | Z7 | Preview the walk + voice | Show route → Preview the walk (sound on) | Dot moves, panel shows next turn, voice speaks, ends with "You have arrived" | |
 | Z8 | ⚠ Start walking outdoors | On a phone outdoors, Start walking, walk ~100 m, then go off the route | Dot follows you; after going off the route: "Rerouting" | |
-| Z9 | Board demo mode | Board tab | 3 sample posts, "Demo mode" status | |
+| Z9 | Board is shared | Phone A: Board → ＋ New post → Post. Phone B: Board → ↻ | The post shows on phone B and as a row in the "InhaAssist board" sheet; delete the row afterwards | |
 | Z10 | ⚠ Board privacy check | New post with `010-1234-5678` in the text | Refused: "Remove phone numbers…" | |
 | Z11 | Board post + filter | Post a housing post, then tap "Housing" | Your post is listed under Housing | |
 
@@ -48,6 +48,18 @@ Tester for Tuymurod's features: **Zikrilloh** · Date: ______ · Device/browser:
 | T14 | ⚠ Room not on the sign | 7호관 → type `302` → Show inside | "…not readable on our photo of the floor's sign." | |
 | T15 | Check on site | Stand at the stairs in 6.9호관 3F, follow the steps to a room | You reach the right door; note any wrong turn or wrong room position | |
 | T16 | Arrive → rooms | Search `6-326` → From: Main Building → Show route → Preview the walk | On arrival: "Room 326 is on the 3rd floor…", **Way to 326** opens the floor map | |
+| T17 | Next class in the header | Add a class (Schedule), then open Campus | Header: "Next class …" with the building sign; tap → building / room opens | |
+| T18 | Voice search | Chrome on the https version: tap 🎤, say “Where is six three two six?” | Room 326 opens with the route inside; the phone says “Room 326 is in Building #6, on the 3rd floor…” | |
+| T19 | Weather tip | Open the app on a day with rain in the forecast | Header shows the temperature and “Rain at … : take an umbrella”; compare with a weather app | |
+| T20 | Meet me here | 6호관 → Find a room inside → 326 → **Send to a friend**; open the link on the other phone | Message "Meet me at room 326, Building #6 (6호관)."; the friend sees room 326 with the route inside | |
+| T21 | Door sign (QR) | Online version: building card → **Door sign (QR)** → Print, then scan the QR code with a phone camera | A4 sign with badge, names, floors; the scan opens that building in the app | |
+| T22 | ⚠ Door sign from a local copy | Run on localhost → Door sign (QR) | Warning that the QR code points to this computer; use the online version to print | |
+| T23 | Assignments and exams | Schedule → add "Report 2", Assignment, your course, due in 3 days | Row says "in 3 days"; tick it → moves to the end as done; with reminders on, an alert one day before | |
+| T24 | Attendance | Schedule → Attendance → add absences to a course with 2 meetings a week (16 weeks) | 7 absences: "1 more absence allowed"; 9: "Over the limit" | |
+| T25 | GPA (4.5) | Schedule → GPA calculator → Fill from My classes → grades A+ (3 cr), B+ (2 cr) | "This semester: 4.10 (5 credits)."; add 30 earlier credits at 3.5 → Overall 3.59 (35 credits) | |
+| T26 | Now in class | During one of your classes, look at the header | "Now in class, until HH:MM (N min left)" with the room | |
+| T27 | First-time tour | Open the app in a new private window | Three tour screens; Skip or Done; not shown again after reload; ⚙ → Show the tour again | |
+| T28 | Dark mode / larger text | ⚙ → Dark, Large → reload | Dark colours and bigger text stay after reload; every tab readable | |
 
 ## Problems found and fixes
 

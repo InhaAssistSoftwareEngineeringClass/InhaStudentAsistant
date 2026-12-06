@@ -4,6 +4,8 @@
  * Paste this whole file into Extensions → Apps Script of a Google Sheet the team owns,
  * then deploy it as a web app (steps: docs/BOARD_SETUP.md). The app reads and writes
  * posts through it. Nothing else is needed: no server, no API key.
+ * It can also run as a separate Apps Script project: then put the sheet's ID (the long
+ * part of its address, docs.google.com/spreadsheets/d/<ID>/edit) in SHEET_ID.
  *
  * Sheet "Posts" (created automatically), one row per post:
  *   id | time | category | title | body | contact | name | reports | hidden
@@ -15,6 +17,7 @@
  * Posts older than 60 days are no longer shown (they stay in the sheet).
  */
 
+var SHEET_ID = "";        // empty = the sheet this script is attached to
 var SHEET_NAME = "Posts";
 var HEADER = ["id", "time", "category", "title", "body", "contact", "name", "reports", "hidden"];
 var CATEGORIES = ["housing", "question", "lost", "event", "other"];
@@ -45,7 +48,7 @@ function doPost(e) {
 }
 
 function sheet_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(SHEET_NAME);
   if (!sh) {
     sh = ss.insertSheet(SHEET_NAME);

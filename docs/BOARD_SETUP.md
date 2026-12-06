@@ -1,5 +1,19 @@
 # Connect the student board (about 10 minutes)
 
+## Current setup (connected 2026-12-06)
+
+| What | Where |
+|---|---|
+| Sheet | **InhaAssist board** in Tuymurod's Google Drive (tab `Posts`, one row per post) |
+| Script | Apps Script project **InhaAssist board** (a separate project; `SHEET_ID` in the code points at the sheet) |
+| Web app | Deployment "InhaAssist board v1", runs as Tuymurod, access: Anyone |
+| App | the `/exec` URL is in `data/board-config.js` |
+
+To let Zikrilloh moderate too, share the sheet with him as an **Editor** (Share button in the
+sheet). The browser tests never write to this board: they force demo mode or use a fake board.
+
+The steps below are how it was set up, for setting it up again in another account.
+
 The Board tab stores posts in a Google Sheet that the team owns. Until it is connected,
 the board runs in **demo mode**: it shows three sample posts marked "(demo)", and new
 posts stay only on the phone that wrote them.
@@ -11,6 +25,8 @@ You need a Google account. Use one the team shares, so both members can moderate
 1. Go to **sheets.google.com** and create a blank spreadsheet. Name it `InhaAssist board`.
 2. Open **Extensions → Apps Script**.
 3. Delete the code in the editor and paste the whole file `tools/board-apps-script.gs`.
+   (If the Apps Script menu is blocked, create a project at script.google.com instead and put
+   the sheet's ID in `SHEET_ID` at the top of the script.)
 4. Click **Save** (disk icon).
 
 ## 2. Deploy it as a web app
