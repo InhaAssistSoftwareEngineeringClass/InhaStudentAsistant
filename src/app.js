@@ -2,7 +2,7 @@
 (function () {
   // Build number of index.html / styles.css / scripts. If a browser cache hands us an older
   // styles.css than this script, load the matching one (otherwise new screens show unstyled).
-  var BUILD = "16";
+  var BUILD = "17";
   (function cssGuard() {
     try {
       var have = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
@@ -14,6 +14,12 @@
   var BUILDINGS = window.INHA_BUILDINGS;
   var S = window.InhaSearch;
   var LIFE = window.InhaLife; // campus life helpers (not "L": that is Leaflet)
+  var CLD = window.InhaCloud;  // account rules (src/cloud.js)
+  // Accounts on the team's Supabase project; "off" until data/cloud-config.js has its address.
+  var cloudCfg = window.INHA_CLOUD || {};
+  if (cloudCfg.demo && !cloudCfg.samples && window.INHA_BOARD) cloudCfg.samples = window.INHA_BOARD.samples; // demo board content
+  var cloud = window.InhaCloudClient ? window.InhaCloudClient.create(cloudCfg) : { mode: "off" };
+  var onSaved = null; // set by the account sync below
   var $ = function (id) { return document.getElementById(id); };
 
   var CAMPUS_CENTER = [37.4507, 126.6545];
@@ -31,6 +37,7 @@
   }
   function save(key, value) {
     try { localStorage.setItem("inhaassist." + key, JSON.stringify(value)); } catch (e) {}
+    if (onSaved) onSaved(key);
   }
   function byId(id) { for (var i = 0; i < BUILDINGS.length; i++) if (BUILDINGS[i].id === id) return BUILDINGS[i]; return null; }
   function hasLocation(b) { return b && typeof b.lat === "number" && typeof b.lng === "number"; }
@@ -2245,13 +2252,17 @@
   }
 
   // ---------- Board tab: announcements from students ----------
-  // Posts live in the team's Google Sheet, reached through an Apps Script web app
-  // (data/board-config.js, docs/BOARD_SETUP.md). Without a URL the board runs in demo mode.
+  // With accounts set up (data/cloud-config.js), posts live in the team's Supabase project:
+  // posts carry the author's profile and photos, have replies and can be edited or deleted by
+  // their author. Otherwise posts live in the team's Google Sheet through an Apps Script web app
+  // (data/board-config.js, docs/BOARD_SETUP.md); without a URL either, the board runs in demo mode.
   var BD = window.InhaBoard, CFG = window.INHA_BOARD || { url: "", samples: [] };
-  var bdPosts = load("board-cache", []) || [], bdLocal = load("board-local", []) || [];
+  var bdCloud = cloud.mode !== "off";
+  var bdPosts = load(bdCloud ? "board-cloud-cache" : "board-cache", []) || [], bdLocal = load("board-local", []) || [];
   var bdReported = load("board-reported", {}) || {};
   var bdCat = "", bdLoadedAt = 0, bdLoading = false;
-  var bdLive = !!(CFG.url && /^https:\/\/script\.google(usercontent)?\.com\//.test(CFG.url));
+  var bdLive = !bdCloud && !!(CFG.url && /^https:\/\/script\.google(usercontent)?\.com\//.test(CFG.url));
+  var bdEditId = null, bdKeep = [], bdNew = [], bdOpen = {}, bdConfirm = null;
 
   function bdStatus(text, demo) { var el = $("bd-status"); el.textContent = text; el.className = "bd-status" + (demo ? " demo" : ""); }
 
@@ -2267,51 +2278,140 @@
   }
 
   function catLabel(id) { var c = BD.CATEGORIES.filter(function (x) { return x.id === id; })[0]; return c ? c.label : "Other"; }
+  function mk(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function me() { return cloud.mode !== "off" ? cloud.user() : null; }
 
   function renderBoard() {
-    var all = (bdLive ? bdPosts : (CFG.samples || [])).concat(bdLocal.filter(function (p) { return !bdLive || p.pending; }));
+    var all = bdCloud ? bdPosts : (bdLive ? bdPosts : (CFG.samples || [])).concat(bdLocal.filter(function (p) { return !bdLive || p.pending; }));
     var list = BD.filterPosts(all, { category: bdCat, q: $("bd-q").value });
     var ul = $("bd-list"); ul.innerHTML = "";
     var now = new Date();
     list.forEach(function (p) {
-      var li = document.createElement("li"); li.className = "bd-post"; li.setAttribute("data-id", p.id);
-      var top = document.createElement("div"); top.className = "bd-top";
-      var cat = document.createElement("span"); cat.className = "cat " + p.category; cat.textContent = catLabel(p.category);
-      var when = document.createElement("span"); when.textContent = BD.timeAgo(p.time, now);
-      top.appendChild(cat); top.appendChild(when);
-      if (p.local) { var lo = document.createElement("span"); lo.className = "local"; lo.textContent = "Only on this phone (demo mode)"; top.appendChild(lo); }
-      var h = document.createElement("h3"); h.textContent = p.title;
-      var body = document.createElement("p"); body.className = "body"; body.textContent = p.body;
-      var meta = document.createElement("div"); meta.className = "meta";
-      var who = document.createElement("span");
-      who.appendChild(document.createTextNode(p.name ? "by " + p.name : "anonymous"));
+      var li = mk("li", "bd-post"); li.setAttribute("data-id", p.id);
+      var top = mk("div", "bd-top");
+      top.appendChild(mk("span", "cat " + p.category, catLabel(p.category)));
+      top.appendChild(mk("span", null, BD.timeAgo(p.time, now) + (p.edited ? " · edited" : "")));
+      if (p.local) top.appendChild(mk("span", "local", "Only on this phone (demo mode)"));
+      li.appendChild(top);
+      li.appendChild(mk("h3", null, p.title));
+      li.appendChild(mk("p", "body", p.body));
+      if (p.photos && p.photos.length) {
+        var ph = mk("div", "bd-photos n" + Math.min(3, p.photos.length)); ph.setAttribute("data-testid", "bd-post-photos");
+        p.photos.forEach(function (x, i) {
+          var b = mk("button", "bd-photo"); b.type = "button";
+          b.setAttribute("aria-label", "Open photo " + (i + 1) + " of " + p.photos.length + ": " + p.title);
+          var img = mk("img"); img.src = x.url; img.alt = ""; img.loading = "lazy"; img.decoding = "async";
+          b.appendChild(img);
+          b.addEventListener("click", function () { openPhoto(x.url, p.title); });
+          ph.appendChild(b);
+        });
+        li.appendChild(ph);
+      }
+      var meta = mk("div", "meta");
+      var who = mk("span", "who");
+      if (bdCloud) {
+        var line = CLD.authorLine(p.author) || "Student";
+        who.appendChild(mk("span", "author", line));
+        if (p.author && p.author.languages) who.title = "Speaks " + p.author.languages;
+      } else who.appendChild(document.createTextNode(p.name ? "by " + p.name : "anonymous"));
       if (p.contact) {
         who.appendChild(document.createTextNode(" · "));
         var link = BD.contactLink(p.contact);
-        if (link) { var a = document.createElement("a"); a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.textContent = "Contact"; who.appendChild(a); }
+        if (link) { var a = mk("a", null, "Contact"); a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; who.appendChild(a); }
         else who.appendChild(document.createTextNode("Contact: " + p.contact));
       }
       meta.appendChild(who);
-      if (!p.local) {
-        var rep = document.createElement("button"); rep.type = "button"; rep.className = "report";
+      var acts = mk("span", "bd-acts");
+      if (bdCloud) {
+        var rb = mk("button", "link-act", "Replies" + (p.replyCount ? " (" + p.replyCount + ")" : ""));
+        rb.type = "button"; rb.setAttribute("data-testid", "bd-replies-btn");
+        rb.setAttribute("aria-expanded", bdOpen[p.id] ? "true" : "false");
+        rb.addEventListener("click", function () { bdOpen[p.id] = !bdOpen[p.id]; renderBoard(); });
+        acts.appendChild(rb);
+        if (CLD.canEdit(p, me())) {
+          var eb = mk("button", "link-act", "Edit"); eb.type = "button"; eb.setAttribute("data-testid", "bd-edit");
+          eb.addEventListener("click", function () { startEdit(p); });
+          var db = mk("button", "link-act danger", bdConfirm === p.id ? "Tap again to delete" : "Delete"); db.type = "button";
+          db.setAttribute("data-testid", "bd-delete");
+          db.addEventListener("click", function () { deletePost(p, db); });
+          acts.appendChild(eb); acts.appendChild(db);
+        }
+      }
+      if (!p.local && !(bdCloud && CLD.canEdit(p, me()))) {
+        var rep = mk("button", "report"); rep.type = "button";
         rep.setAttribute("data-testid", "bd-report");
         var done = !!bdReported[p.id];
         rep.textContent = done ? "Reported" : "⚑ Report";
         rep.disabled = done;
         rep.setAttribute("aria-label", "Report this post: " + p.title);
         rep.addEventListener("click", function () { reportPost(p, rep); });
-        meta.appendChild(rep);
+        acts.appendChild(rep);
       }
-      li.appendChild(top); li.appendChild(h); li.appendChild(body); li.appendChild(meta);
+      meta.appendChild(acts);
+      li.appendChild(meta);
+      if (bdCloud && bdOpen[p.id]) li.appendChild(repliesPanel(p));
       ul.appendChild(li);
     });
     $("bd-empty").hidden = list.length > 0;
     $("bd-empty").textContent = all.length ? "No posts match." : "No posts yet. Be the first: tap “New post”.";
   }
 
+  function repliesPanel(p) {
+    var box = mk("div", "bd-replies"); box.setAttribute("data-testid", "bd-replies");
+    var ul = mk("ul", "bd-reply-list"); ul.appendChild(mk("li", "note-small", "Loading replies…"));
+    box.appendChild(ul);
+    cloud.listReplies(p.id).then(function (rs) {
+      ul.innerHTML = "";
+      if (!rs.length) ul.appendChild(mk("li", "note-small", "No replies yet."));
+      rs.forEach(function (r) {
+        var li = mk("li", "bd-reply"); li.setAttribute("data-id", r.id);
+        var hd = mk("div", "bd-reply-top");
+        hd.appendChild(mk("strong", null, CLD.authorLine(r.author) || "Student"));
+        hd.appendChild(mk("span", null, BD.timeAgo(r.time, new Date())));
+        if (CLD.canEdit(r, me())) {
+          var d = mk("button", "link-act danger", "Delete"); d.type = "button";
+          d.setAttribute("aria-label", "Delete your reply");
+          d.addEventListener("click", function () {
+            d.disabled = true;
+            cloud.deleteReply(r.id).then(function () { p.replyCount = Math.max(0, (p.replyCount || 1) - 1); renderBoard(); })
+              .catch(function (x) { d.disabled = false; bdStatus(x.message, true); });
+          });
+          hd.appendChild(d);
+        }
+        li.appendChild(hd);
+        li.appendChild(mk("p", "body", r.body));
+        ul.appendChild(li);
+      });
+    }).catch(function () { ul.innerHTML = ""; ul.appendChild(mk("li", "message error", "Could not load replies. Check your internet connection.")); });
+    if (me()) {
+      var f = mk("form", "bd-reply-form");
+      var lab = mk("label", "sr-only", "Your reply"); var id = "reply-" + p.id; lab.htmlFor = id;
+      var ta = mk("textarea"); ta.id = id; ta.rows = 2; ta.maxLength = CLD.LIMITS.reply; ta.placeholder = "Write a reply";
+      ta.setAttribute("data-testid", "bd-reply-text");
+      var b = mk("button", null, "Reply"); b.type = "submit"; b.setAttribute("data-testid", "bd-reply-send");
+      var er = mk("p", "message error"); er.hidden = true;
+      f.appendChild(lab); f.appendChild(ta); f.appendChild(b); f.appendChild(er);
+      f.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var r = CLD.cleanReply(ta.value);
+        if (r.errors.length) { er.textContent = r.errors.join(" "); er.hidden = false; return; }
+        if (!myProfile) { openAccount("Add your name first: it is shown on your replies.", true); return; }
+        b.disabled = true;
+        cloud.addReply(p.id, r.body).then(function () { p.replyCount = (p.replyCount || 0) + 1; renderBoard(); })
+          .catch(function (x) { b.disabled = false; er.textContent = x.message; er.hidden = false; });
+      });
+      box.appendChild(f);
+    } else {
+      var sb = mk("button", "link-act", "Sign in to reply"); sb.type = "button";
+      sb.addEventListener("click", function () { openAccount("Sign in with your Inha Google account to reply."); });
+      box.appendChild(sb);
+    }
+    return box;
+  }
+
   function loadBoard(force) {
     renderBoardCats();
-    if (!bdLive) {
+    if (!bdCloud && !bdLive) {
       bdStatus("Demo mode: these are sample posts, and new posts stay on this phone. The team connects the board with docs/BOARD_SETUP.md.", true);
       renderBoard();
       return;
@@ -2320,11 +2420,16 @@
     if (bdLoading || (!force && Date.now() - bdLoadedAt < 60000)) return;
     bdLoading = true;
     bdStatus("Loading posts…");
-    fetchJson(CFG.url + "?action=list").then(function (r) {
+    var got = bdCloud ? cloud.listPosts() : fetchJson(CFG.url + "?action=list").then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "bad answer");
-      bdPosts = r.posts || []; bdLoadedAt = Date.now(); save("board-cache", bdPosts);
+      return r.posts || [];
+    });
+    got.then(function (posts) {
+      bdPosts = posts; bdLoadedAt = Date.now(); save(bdCloud ? "board-cloud-cache" : "board-cache", bdPosts);
       bdLocal = bdLocal.filter(function (p) { return !p.pending || !bdPosts.some(function (x) { return x.id === p.id; }); });
-      bdStatus("Updated " + clockIn(0) + " · " + bdPosts.length + " post" + (bdPosts.length === 1 ? "" : "s"));
+      var who = me();
+      bdStatus((cloud.mode === "demo" ? "Demo accounts (this browser only) · " : "") + "Updated " + clockIn(0) + " · " + bdPosts.length + " post" + (bdPosts.length === 1 ? "" : "s") +
+        (bdCloud && !who ? ". Sign in with your Inha Google account to post or reply." : ""), cloud.mode === "demo");
       renderBoard();
     }).catch(function () {
       bdStatus(bdPosts.length ? "Offline: showing the posts from your last visit." : "Could not load the board. Check your internet connection.", true);
@@ -2338,10 +2443,86 @@
     return Promise.race([fetch(url, opts).then(function (r) { return r.json(); }), t]);
   }
 
-  $("bd-new").addEventListener("click", function () {
+  // ---------- New post / edit post ----------
+  function formMode() {
+    var editing = !!bdEditId;
+    $("bd-form-title").textContent = editing ? "Edit post" : "New post";
+    $("bd-submit").textContent = editing ? "Save changes" : "Post";
+    $("bd-name-row").hidden = bdCloud;
+    $("bd-photo-row").hidden = !bdCloud;
+    var as = $("bd-as");
+    as.hidden = !bdCloud;
+    if (bdCloud) as.textContent = myProfile ? "Posting as " + CLD.authorLine(myProfile) + "." : "";
+    renderThumbs();
+  }
+  function renderThumbs() {
+    var ul = $("bd-thumbs"); ul.innerHTML = "";
+    var items = bdKeep.map(function (path) {
+      var p = bdPosts.filter(function (x) { return x.id === bdEditId; })[0];
+      var ph = p && p.photos.filter(function (x) { return x.path === path; })[0];
+      return { url: ph ? ph.url : path, drop: function () { bdKeep = bdKeep.filter(function (x) { return x !== path; }); renderThumbs(); } };
+    }).concat(bdNew.map(function (f) {
+      if (!f.preview) f.preview = URL.createObjectURL(f);
+      return { url: f.preview, drop: function () { bdNew = bdNew.filter(function (x) { return x !== f; }); URL.revokeObjectURL(f.preview); renderThumbs(); } };
+    }));
+    items.forEach(function (it, i) {
+      var li = mk("li"); var img = mk("img"); img.src = it.url; img.alt = "Photo " + (i + 1);
+      var x = mk("button", "thumb-x", "✕"); x.type = "button"; x.setAttribute("aria-label", "Remove photo " + (i + 1));
+      x.addEventListener("click", it.drop);
+      li.appendChild(img); li.appendChild(x); ul.appendChild(li);
+    });
+    ul.hidden = !items.length;
+    $("bd-photo-label").hidden = items.length >= CLD.MAX_PHOTOS;
+  }
+  $("bd-photos").addEventListener("change", function () {
+    var files = Array.prototype.slice.call(this.files || []);
+    this.value = "";
+    var errs = CLD.checkPhotos(files, bdKeep.length + bdNew.length), er = $("bd-error");
+    if (errs.length) { er.textContent = errs.join(" "); er.hidden = false; files = files.filter(function (f) { return /^image\//.test(f.type); }).slice(0, Math.max(0, CLD.MAX_PHOTOS - bdKeep.length - bdNew.length)); }
+    else er.hidden = true;
+    bdNew = bdNew.concat(files);
+    renderThumbs();
+  });
+
+  function openForm() {
     $("bd-form-card").hidden = false; $("bd-error").hidden = true;
+    formMode();
     scrollToEl($("bd-form-card"));
     $("bd-title").focus();
+  }
+  function resetForm() {
+    $("bd-form").reset(); bdEditId = null; bdKeep = [];
+    bdNew.forEach(function (f) { if (f.preview) URL.revokeObjectURL(f.preview); }); bdNew = [];
+  }
+  function needAccount(what) {
+    if (!bdCloud) return false;
+    if (!me()) { openAccount("Sign in with your Inha Google account to " + what + "."); return true; }
+    if (!myProfile) { openAccount("Add your name first: it is shown on your " + (what === "reply" ? "replies" : "posts") + ".", true); return true; }
+    return false;
+  }
+  function startEdit(p) {
+    if (needAccount("edit your post")) return;
+    resetForm(); bdEditId = p.id; bdKeep = p.photos.map(function (x) { return x.path; });
+    $("bd-cat").value = p.category; $("bd-title").value = p.title; $("bd-body").value = p.body; $("bd-contact").value = p.contact || "";
+    openForm();
+  }
+  function deletePost(p, btn) {
+    if (bdConfirm !== p.id) {
+      bdConfirm = p.id; renderBoard();
+      setTimeout(function () { if (bdConfirm === p.id) { bdConfirm = null; renderBoard(); } }, 4000);
+      return;
+    }
+    bdConfirm = null; btn.disabled = true; btn.textContent = "Deleting…";
+    cloud.deletePost(p.id).then(function () {
+      bdPosts = bdPosts.filter(function (x) { return x.id !== p.id; }); save("board-cloud-cache", bdPosts);
+      renderBoard(); bdStatus("Post deleted.");
+    }).catch(function (x) { bdStatus(x.message, true); renderBoard(); });
+  }
+
+  $("bd-new").addEventListener("click", function () {
+    if (needAccount("post")) return;
+    if (bdEditId) resetForm();
+    openForm();
   });
   $("bd-q").addEventListener("input", renderBoard);
 
@@ -2352,20 +2533,38 @@
     var err = $("bd-error");
     if (r.errors.length) { err.textContent = r.errors.join(" "); err.hidden = false; return; }
     err.hidden = true;
+    var editing = !!bdEditId;
     function done(post) {
-      $("bd-form").reset(); $("bd-form-card").hidden = true;
+      resetForm(); $("bd-form-card").hidden = true;
       bdCat = ""; $("bd-q").value = "";
       renderBoardCats(); renderBoard();
-      bdStatus(bdLive ? "Posted. Everyone using InhaAssist can see it now." : "Saved on this phone (demo mode).", !bdLive);
+      bdStatus(bdCloud ? (editing ? "Changes saved." : "Posted. Everyone using InhaAssist can see it now.")
+        : bdLive ? "Posted. Everyone using InhaAssist can see it now." : "Saved on this phone (demo mode).", !bdCloud && !bdLive);
       var li = document.querySelector('.bd-post[data-id="' + post.id + '"]');
       if (li) scrollToEl(li);
+    }
+    var btn = $("bd-submit");
+    if (bdCloud) {
+      if (needAccount("post")) return;
+      btn.disabled = true; btn.textContent = bdNew.length ? "Uploading photos…" : editing ? "Saving…" : "Posting…";
+      var max = cloud.mode === "demo" ? 640 : CLD.PHOTO_PX;
+      Promise.all(bdNew.map(function (f) { return window.InhaCloudClient.resizePhoto(f, max); })).then(function (blobs) {
+        return editing ? cloud.updatePost(bdEditId, r.post, bdKeep, blobs) : cloud.createPost(r.post, blobs);
+      }).then(function (post) {
+        bdPosts = [post].concat(bdPosts.filter(function (x) { return x.id !== post.id; }));
+        save("board-cloud-cache", bdPosts); done(post);
+      }).catch(function (x) {
+        err.textContent = x && x.message && !/fetch|network/i.test(x.message) ? x.message : "Could not save. Check your internet connection and try again.";
+        err.hidden = false;
+      }).then(function () { btn.disabled = false; formMode(); });
+      return;
     }
     if (!bdLive) {
       var p = r.post; p.id = "local-" + Date.now(); p.time = new Date().toISOString(); p.local = true;
       bdLocal.push(p); save("board-local", bdLocal); done(p);
       return;
     }
-    var btn = $("bd-submit"); btn.disabled = true; btn.textContent = "Posting…";
+    btn.disabled = true; btn.textContent = "Posting…";
     var payload = { action: "create", website: $("bd-website").value };
     Object.keys(r.post).forEach(function (k) { payload[k] = r.post[k]; });
     fetchJson(CFG.url, payload).then(function (res) {
@@ -2378,11 +2577,29 @@
   });
 
   function reportPost(p, btn) {
+    if (bdCloud && !me()) { openAccount("Sign in with your Inha Google account to report a post."); return; }
     btn.disabled = true; btn.textContent = "Reported";
     bdReported[p.id] = true; save("board-reported", bdReported);
-    if (bdLive) fetchJson(CFG.url, { action: "report", id: p.id }).catch(function () {});
+    if (bdCloud) cloud.report(p.id).catch(function () {});
+    else if (bdLive) fetchJson(CFG.url, { action: "report", id: p.id }).catch(function () {});
     bdStatus("Thanks. The team will check this post; posts with several reports are hidden.");
   }
+
+  // ---------- A photo from a post, full size ----------
+  var photoReturn = null;
+  function openPhoto(url, title) {
+    photoReturn = document.activeElement;
+    $("photo-img").src = url; $("photo-img").alt = "Photo: " + title;
+    $("photo-view").hidden = false; document.body.classList.add("poster-open");
+    $("photo-close").focus();
+  }
+  function closePhoto() {
+    $("photo-view").hidden = true; $("photo-img").removeAttribute("src"); document.body.classList.remove("poster-open");
+    if (photoReturn && photoReturn.focus) photoReturn.focus();
+  }
+  $("photo-close").addEventListener("click", closePhoto);
+  $("photo-view").addEventListener("click", function (e) { if (e.target === $("photo-view")) closePhoto(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("photo-view").hidden) closePhoto(); });
 
   // ---------- Assignments and exams ----------
   var deadlines = load("deadlines", []) || [];
@@ -2703,6 +2920,171 @@
     else if (!$("tour").hidden) finishTour();
   });
   applyDisplay();
+
+  // ---------- Account: Inha Google sign-in, profile, and your data on every device ----------
+  var myProfile = load("profile", null);
+  var syncAt = load("sync-at", {}) || {};
+  var syncApplying = false, syncTimer = null, syncBusy = false, syncAgain = false, lastPull = 0;
+  var SYNC = CLD ? CLD.SYNC_KEYS : [];
+  var cloudDomains = (window.INHA_CLOUD && window.INHA_CLOUD.domains) || (CLD && CLD.DOMAINS) || [];
+
+  function acctMsg(text, isError) {
+    var m = $("acct-msg");
+    m.textContent = text || ""; m.hidden = !text;
+    m.className = "message" + (isError ? " error" : "");
+  }
+  function initialOf(p, u) { return ((p && p.name) || (u && u.email) || "?").trim().charAt(0).toUpperCase(); }
+  function syncLabel() {
+    var t = load("sync-last", 0);
+    if (!t) return "Your classes, deadlines, attendance, GPA, saved places and friends' timetables sync when you are online.";
+    var d = new Date(t);
+    return "Synced " + (d.toDateString() === new Date().toDateString() ? "today" : (d.getMonth() + 1) + "/" + d.getDate()) +
+      " at " + (d.getHours() < 10 ? "0" : "") + d.getHours() + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes() +
+      ": classes, deadlines, attendance, GPA, saved places and friends' timetables.";
+  }
+  function renderAccount() {
+    if (cloud.mode === "off") return;
+    var u = cloud.user();
+    $("acct").hidden = false;
+    $("acct-out").hidden = !!u; $("acct-in").hidden = !u;
+    $("acct-demo").hidden = cloud.mode !== "demo";
+    if (u) {
+      $("acct-name").textContent = myProfile ? CLD.authorLine(myProfile) : "Add your name";
+      $("acct-email").textContent = u.email;
+      $("acct-avatar").textContent = initialOf(myProfile, u);
+      $("acct-sync").textContent = syncBusy ? "Syncing…" : syncLabel();
+    } else $("profile-form").hidden = true;
+    var hi = $("hdr-initial");
+    hi.hidden = !u; hi.textContent = u ? initialOf(myProfile, u) : "";
+    $("settings-btn").setAttribute("aria-label", u ? "Settings and account (signed in as " + u.email + ")" : "Settings and account");
+  }
+  function openAccount(msg, profile) {
+    applyDisplay(); renderAccount();
+    acctMsg(msg || "", false);
+    if (profile && cloud.user()) showProfileForm();
+    openSheet("settings", profile && cloud.user() ? "pf-name" : cloud.user() ? null : (cloud.mode === "demo" ? "acct-demo-email" : "acct-signin"));
+  }
+  function showProfileForm() {
+    var p = myProfile || {};
+    $("pf-name").value = p.name || ""; $("pf-major").value = p.major || "";
+    $("pf-country").value = p.country || ""; $("pf-languages").value = p.languages || "";
+    $("pf-error").hidden = true; $("profile-form").hidden = false;
+  }
+
+  var acctFor = null; // the account the app has set up for (sign-in events can come twice)
+  function afterSignIn(u) {
+    if (!u) { acctFor = null; renderAccount(); return; }
+    if (acctFor === u.id) { renderAccount(); return; }
+    acctFor = u.id;
+    if (!CLD.isInhaEmail(u.email, cloudDomains)) {
+      acctFor = null;
+      cloud.signOut().then(function () {
+        renderAccount();
+        acctMsg(u.email + " is not an Inha account. Sign in with your Inha Google account (…@" + cloudDomains[0] + ").", true);
+        if ($("settings").hidden) openAccount(u.email + " is not an Inha account. Sign in with your Inha Google account (…@" + cloudDomains[0] + ").");
+        $("acct-msg").className = "message error";
+      });
+      return;
+    }
+    renderAccount();
+    cloud.getProfile().then(function (p) {
+      myProfile = p || null; save("profile", myProfile); renderAccount(); formModeIfOpen();
+      if (!p) openAccount("Welcome! Add your name: it is shown on your posts and replies.", true);
+      if (bdCloud && !$("tab-board").hidden) loadBoard(true); else renderBoard();
+    }).catch(function () { renderAccount(); });
+    syncNow();
+  }
+  function formModeIfOpen() { if (!$("bd-form-card").hidden) formMode(); }
+
+  $("acct-signin").addEventListener("click", function () {
+    acctMsg("");
+    var b = $("acct-signin"); b.disabled = true;
+    var email = cloud.mode === "demo" ? $("acct-demo-email").value : undefined;
+    cloud.signIn(email).then(function (u) {
+      if (cloud.mode === "demo") afterSignIn(u);
+      // Supabase: the page now goes to Google and comes back signed in.
+    }).catch(function (x) { acctMsg(x.message, true); }).then(function () { b.disabled = false; });
+  });
+  $("acct-signout").addEventListener("click", function () {
+    cloud.signOut().then(function () {
+      acctFor = null; myProfile = null; save("profile", null);
+      syncAt = {}; save("sync-at", syncAt); save("sync-last", 0);
+      renderAccount(); renderBoard();
+      acctMsg("Signed out. Your classes and other data stay on this phone.");
+    });
+  });
+  $("acct-profile-btn").addEventListener("click", function () { if ($("profile-form").hidden) { showProfileForm(); $("pf-name").focus(); } else $("profile-form").hidden = true; });
+  $("acct-sync-btn").addEventListener("click", function () { syncNow(true); });
+  $("profile-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var r = CLD.cleanProfile({ name: $("pf-name").value, major: $("pf-major").value, country: $("pf-country").value, languages: $("pf-languages").value });
+    var er = $("pf-error");
+    if (r.errors.length) { er.textContent = r.errors.join(" "); er.hidden = false; return; }
+    var b = $("pf-save"); b.disabled = true;
+    cloud.saveProfile(r.profile).then(function (p) {
+      myProfile = p; save("profile", myProfile);
+      $("profile-form").hidden = true; renderAccount(); renderBoard(); formModeIfOpen();
+      acctMsg("Profile saved: " + CLD.authorLine(p) + ".");
+    }).catch(function (x) { er.textContent = x.message; er.hidden = false; }).then(function () { b.disabled = false; });
+  });
+
+  // Sync: newest change wins for each kind of data (src/cloud.js mergeSync).
+  function localRecord() {
+    var data = {};
+    SYNC.forEach(function (k) { var v = load(k, undefined); if (v !== undefined && v !== null) data[k] = v; });
+    return { data: data, at: syncAt };
+  }
+  function applySynced(k, v) {
+    syncApplying = true; save(k, v); syncApplying = false;
+    if (k === "classes") { classes = v || []; renderClasses(); }
+    else if (k === "deadlines") { deadlines = v || []; renderDeadlines(); }
+    else if (k === "absences") { absences = v || {}; renderAttendance(); }
+    else if (k === "semWeeks") { semWeeks = v || 16; $("att-weeks").value = String(semWeeks); renderAttendance(); }
+    else if (k === "gpa") { gpaState = v || { rows: [], prev: { credits: "", gpa: "" } }; renderGpa(); }
+    else if (k === "saved") { saved = (v || []).filter(byId); renderQuick(); updateStar(); }
+    else if (k === "friends") { friends = v || []; renderFriends(); }
+  }
+  function syncNow(manual) {
+    if (cloud.mode === "off" || !cloud.user() || !CLD) return;
+    if (syncBusy) { syncAgain = true; return; }
+    syncBusy = true; renderAccount();
+    cloud.pullData().then(function (remote) {
+      var m = CLD.mergeSync(localRecord(), remote || { data: {}, at: {} });
+      m.changed.forEach(function (k) { applySynced(k, m.data[k]); });
+      syncAt = m.at; save("sync-at", syncAt);
+      lastPull = Date.now();
+      if (m.push) return cloud.pushData({ data: m.data, at: m.at });
+    }).then(function () {
+      save("sync-last", Date.now());
+      if (manual) acctMsg("Synced.");
+    }).catch(function () {
+      if (manual) acctMsg("Could not sync. Check your internet connection; it will try again later.", true);
+    }).then(function () {
+      syncBusy = false; renderAccount();
+      if (syncAgain) { syncAgain = false; syncNow(); }
+    });
+  }
+  onSaved = function (key) {
+    if (syncApplying || SYNC.indexOf(key) < 0) return;
+    syncAt[key] = Date.now();
+    try { localStorage.setItem("inhaassist.sync-at", JSON.stringify(syncAt)); } catch (e) {}
+    if (cloud.mode === "off" || !cloud.user()) return;
+    clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1500);
+  };
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && cloud.mode !== "off" && cloud.user() && Date.now() - lastPull > 60000) syncNow();
+  });
+
+  if (cloud.mode !== "off") {
+    renderAccount();
+    cloud.onChange(function (u) { if (u) afterSignIn(u); else { acctFor = null; renderAccount(); } });
+    // Load the sign-in library at start only when there is a session (or we are back from Google).
+    var hasSession = false; try { hasSession = !!localStorage.getItem("inhaassist.auth"); } catch (e) {}
+    if (cloud.mode === "demo" || hasSession || /[?&]code=/.test(location.search)) {
+      cloud.ready().then(function (u) { if (u) afterSignIn(u); else renderAccount(); })
+        .catch(function () { acctMsg("Could not reach the account service. Check your internet connection.", true); });
+    }
+  }
 
   // ---------- First-time tour: three short screens ----------
   var TOUR = [

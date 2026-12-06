@@ -41,7 +41,7 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
 | **Campus** | Search buildings and rooms, map, building card, floor directory, walking routes and live navigation, saved places, "Meet me here" links, door signs with a QR code |
 | **Courses** | ISE and IBT courses and professors: search, course card, free classrooms, full list by major and year |
 | **Schedule** | Next class, class reminders, assignments and exams, attendance, your week (list or grid), GPA calculator, share your timetable, free time with friends, add a class |
-| **Board** | Announcements from students: housing, questions, lost & found, events |
+| **Board** | Announcements from students: housing, questions, lost & found, events; with an Inha account: photos, replies, edit and delete |
 
 - **Search** a building in English or Korean, by official name, map number, alias or wing code (2남, 5서).
   **Suggestions appear while you type** (`lib` → Library, `dorm` → both dormitories). Words can be
@@ -155,6 +155,15 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
   again*.
 - **Dark mode and larger text** (gear button in the header): Auto (follows the phone), Light
   or Dark, and Normal or Large text. Saved on the phone and applied before the page draws.
+- **Accounts (optional): sign in with your Inha Google account** (…@inha.edu), under ⚙. Then
+  board posts carry your profile (name, major, country, languages) and up to 3 photos (shrunk
+  on the phone to 1280 px before upload); you can edit or delete your own posts, reply to
+  others, and report posts (3 reports hide one). **My classes, assignments and exams,
+  attendance, GPA, saved places and friends' timetables sync** to every phone and laptop you
+  sign in on (the newest change wins). Other Google accounts are refused. Runs on the team's
+  free Supabase project: tables and rules in `tools/supabase-schema.sql`, tested with
+  `test/db/run.sh`; setup in [docs/ACCOUNTS_SETUP.md](docs/ACCOUNTS_SETUP.md). Without it the
+  board keeps using the Google Sheet and nothing else changes.
 
 ## Walkway data (OpenStreetMap)
 
@@ -183,7 +192,8 @@ Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 109 unit tests: search, courses, routes, inside directions, voice, weather, campus life (attendance, deadlines, GPA), walking guidance, reminders, timetable, board, data
+npm test                     # 116 unit tests: search, courses, routes, inside directions, voice, weather, campus life (attendance, deadlines, GPA), accounts and sync, walking guidance, reminders, timetable, board, data
+test/db/run.sh -U postgres   # database rules for accounts, on a local PostgreSQL (optional)
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium
 npm run e2e                  # acceptance criteria in a phone-sized browser (served from a local server), saves screenshots
@@ -218,6 +228,8 @@ without a position yet show "Map position not added yet" and no pin.
 | `src/timetable.js` | Clashes, grid lanes, free time together, free classrooms, share links |
 | `src/voice.js`, `src/weather.js` | Voice search (spoken words to a search) and the weather tip from the forecast |
 | `src/campuslife.js` | Meet-me and building links, attendance limit, deadline countdowns and reminders, GPA (4.5 scale), class in progress |
+| `src/cloud.js`, `src/cloud-client.js`, `data/cloud-config.js` | Accounts: Inha-email rule, profiles, replies, photo sizes, sync merge (no DOM); the Supabase connection and an in-browser demo; the project address |
+| `tools/supabase-schema.sql`, `test/db/` | Accounts database: tables, row-level security rules, photo bucket; tests of every rule on a local PostgreSQL |
 | `assets/logo.svg`, `icons/`, `assets/fonts/` | Our logo and app icons; Barlow fonts (OFL) |
 | `src/indoor.js`, `data/indoor.js`, `assets/floors/` | Directions inside: corridor routes on the floor photos, turn-by-turn steps; floor maps and room positions; the cropped sign photos |
 | `tools/indoor/` | How the floor maps are made: hand annotations per photo (`ann_*.py`), `build.py`, `grid.py` and `check.py` helpers |
