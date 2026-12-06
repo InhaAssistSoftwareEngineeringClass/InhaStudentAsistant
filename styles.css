@@ -378,7 +378,8 @@ body.navigating main { padding-bottom: calc(var(--tabbar-h) + 190px + env(safe-a
 .me-dot { position: relative; width: 22px; height: 22px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.2), 0 2px 6px rgba(0,0,0,.35); }
 .me-dot i { position: absolute; left: 50%; top: -13px; width: 0; height: 0; margin-left: -6px; border: 6px solid transparent; border-bottom: 9px solid #1a73e8; transform-origin: 6px 24px; }
 .me-dot.no-heading i { display: none; }
-.nav.arrived #nav-stop { background: #fff; color: var(--brand); }
+.nav.arrived #nav-stop { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.6); }
+.nav-bottom .nav-rooms { background: #fff; color: var(--brand); flex: none; }
 
 /* ---------- Board ---------- */
 .board-head .card-head > button { flex: none; }

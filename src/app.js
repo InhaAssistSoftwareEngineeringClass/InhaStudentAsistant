@@ -448,8 +448,12 @@
     blurTimer = setTimeout(function () { if (document.activeElement !== input) hideSuggest(); }, 150);
   });
 
+  // The room the student is heading for ({ bid, room }), so arriving at the building can show it.
+  var roomGoal = null;
+
   function selectBuilding(b) {
     setTab("campus");
+    if (roomGoal && roomGoal.bid !== b.id) roomGoal = null;
     if (nav && b !== current) stopWalk();
     current = b;
     clearChoices();
@@ -501,6 +505,7 @@
   // Open a building and go straight to a room from a timetable line.
   function openRoom(b, room) {
     selectBuilding(b);
+    roomGoal = { bid: b.id, room: room };
     var found = S.findRoom(b, room);
     var floor = S.floorFromRoom(room);
     var floorText = floor === null ? "" : (String(floor).charAt(0) === "B" ? "basement " + floor : "Floor " + floor);
@@ -533,14 +538,14 @@
   // ---------- S2: floor directory ----------
   $("view-directory").addEventListener("click", function () { openDirectory(""); });
 
-  function openDirectory(filter) {
+  function openDirectory(filter, stay) {
     if (!current || !S.hasDirectory(current)) return;
     $("directory").hidden = false;
     $("room-filter").value = filter || "";
     $("data-badge").textContent = { sample: "Sample data", partial: "Partial list" }[current.dataStatus] || "";
     renderDirectory();
     var d = $("directory");
-    if (d.scrollIntoView) d.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!stay && d.scrollIntoView) d.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   $("room-filter").addEventListener("input", renderDirectory);
@@ -649,8 +654,9 @@
       : "Room " + num + " is not on our floor maps of " + (current.shortEn || current.nameEn) + ". Check the number, or pick it from the list.";
   });
 
-  function openIndoor(b, loc) {
+  function openIndoor(b, loc, stay) {
     indoor.b = b; indoor.loc = loc; indoor.picked = false;
+    roomGoal = { bid: b.id, room: loc.room };
     var map = loc.map;
     $("indoor").hidden = false;
     $("indoor-kicker").textContent = (b.shortEn || b.nameEn) + " · Floor " + loc.floor;
@@ -676,7 +682,7 @@
     indoor.zoom = null; // fit the route
     if (img.getAttribute("src") !== map.img) img.src = map.img;
     drawIndoor();
-    scrollToEl($("indoor"));
+    if (!stay) scrollToEl($("indoor"));
   }
 
   function roomName(b, loc) {
@@ -1166,7 +1172,7 @@
     lastRoute = route;
     map.drawRoute(route, true);
     document.body.classList.add("navigating");
-    $("nav").hidden = false; $("nav").classList.remove("arrived");
+    $("nav").hidden = false; $("nav").classList.remove("arrived"); $("nav-rooms").hidden = true;
     $("nav-stop").textContent = "End";
     $("nav-center").hidden = true;
     renderVoice();
@@ -1229,12 +1235,44 @@
     $("nav-arrow").textContent = "✓";
     $("nav-dist").textContent = "You have arrived";
     $("nav-now").textContent = nav.dest.nameEn;
-    $("nav-then").textContent = S.hasDirectory(nav.dest) ? "Open “View Directory” to find your room." : "";
     $("nav-left").textContent = "";
     $("nav-stop").textContent = "Done";
     $("nav-center").hidden = true;
-    speak(N.speechFor({ arrived: true }, nav.voice, nav.dest.nameEn), true);
+    var said = N.speechFor({ arrived: true }, nav.voice, nav.dest.nameEn);
+    var more = showRoomsOnArrival(nav.dest);
+    $("nav-then").textContent = more.text;
+    $("nav-rooms").textContent = more.button;
+    $("nav-rooms").hidden = !more.button;
+    speak(said + (more.say ? " " + more.say : ""), true);
   }
+
+  // After arriving: open the way to the chosen room on the floor map, or the building's rooms.
+  function showRoomsOnArrival(b) {
+    if (current !== b) return { text: "", button: "", say: "" };
+    var goal = roomGoal && roomGoal.bid === b.id ? roomGoal.room : null;
+    var loc = goal && IN && ID ? IN.locate(ID, b.id, goal) : null;
+    if (loc) {
+      openIndoor(b, loc, true);
+      if (S.hasDirectory(b)) openDirectory(loc.room, true);
+      var fl = "the " + IN.ordinal(loc.floor) + " floor";
+      return { text: "Room " + loc.room + " is on " + fl + ". The way from the stairs is below.",
+               button: "Way to " + loc.room, say: "Room " + loc.room + " is on " + fl + "." };
+    }
+    if (S.hasDirectory(b)) {
+      openDirectory(goal || "", true);
+      return { text: goal ? "Room " + goal + " in the room list below." : "The rooms of this building are listed below.",
+               button: goal ? "Show room " + goal : "Show rooms", say: "" };
+    }
+    return { text: "", button: "", say: "" };
+  }
+
+  $("nav-rooms").addEventListener("click", function () {
+    stopWalk(true);
+    setTimeout(function () {
+      if (!$("indoor").hidden) scrollToEl($("indoor"));
+      else if (!$("directory").hidden) scrollToEl($("directory"));
+    }, 80);
+  });
 
   function stopTracking() {
     if (!nav) return;

@@ -82,7 +82,10 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
   (drag it to look around, **Re-center** to follow again). Off the route for two GPS fixes, it
   finds a new route from where you are. **Voice guidance** (🔊, on by default) speaks the
   directions: "Head east on Inha-ro for 200 meters, then turn left", "In 30 meters, turn left",
-  "You have arrived at …". The screen stays on while walking. **Preview the walk** plays the
+  "You have arrived at …". **On arrival the building's rooms open**: if you were going to a room
+  (`6-326`, a course room, or one picked under *Find a room inside*), the panel says "Room 326 is
+  on the 3rd floor" (also spoken) and **Way to 326** shows the route inside on the floor map;
+  otherwise **Show rooms** opens the room list. The screen stays on while walking. **Preview the walk** plays the
   route at about 8× speed, for demos indoors.
 - **Avoid stairs**: a step-free route option (wheelchair, luggage, bike). The route info says
   "No stairs on this route", or that no step-free way exists.

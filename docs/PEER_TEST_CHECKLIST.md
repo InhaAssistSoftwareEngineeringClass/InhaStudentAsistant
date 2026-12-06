@@ -47,6 +47,7 @@ Tester for Tuymurod's features: **Zikrilloh** · Date: ______ · Device/browser:
 | T13 | Inside from a course | Courses → `ISE4133` → Show room (M-224) | M Building floor 2 map with the route to 224 | |
 | T14 | ⚠ Room not on the sign | 7호관 → type `302` → Show inside | "…not readable on our photo of the floor's sign." | |
 | T15 | Check on site | Stand at the stairs in 6.9호관 3F, follow the steps to a room | You reach the right door; note any wrong turn or wrong room position | |
+| T16 | Arrive → rooms | Search `6-326` → From: Main Building → Show route → Preview the walk | On arrival: "Room 326 is on the 3rd floor…", **Way to 326** opens the floor map | |
 
 ## Problems found and fixes
 
