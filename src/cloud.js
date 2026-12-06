@@ -9,6 +9,7 @@
  *   photoSize(w, h, max)            -> { w, h } shrunk to fit max px on the long side
  *   checkPhotos(files)              -> errors for too many, not images or too big
  *   canEdit(post, user)             -> true when the post is the user's own
+ *   dailyLimit(kind, times, now)    -> "" or "Daily limit: up to 10 posts a day…" (posts, replies, photos)
  *   mergeSync(local, remote, now)   -> { data, at, push, changed }  one record per device
  *
  * The same rules are enforced again in the database (tools/supabase-schema.sql).
@@ -19,6 +20,8 @@
   var DOMAINS = ["inha.edu", "inha.ac.kr"];
   var MAX_PHOTOS = 3, MAX_PHOTO_BYTES = 20 * 1024 * 1024, PHOTO_PX = 1280;
   var LIMITS = { name: 30, major: 40, country: 40, languages: 60, reply: 500 };
+  // Per account in 24 hours, against spam (the database enforces the same numbers).
+  var DAILY = { posts: 10, replies: 50, photos: 30 };
   // What follows you from phone to laptop when you sign in (localStorage keys without the prefix).
   // Grades (the GPA calculator) are left out on purpose: they stay only on the phone.
   var SYNC_KEYS = ["classes", "deadlines", "absences", "semWeeks", "saved", "friends"];
@@ -67,6 +70,15 @@
     if (list.some(function (f) { return !/^image\//.test(f.type || ""); })) errors.push("Only photos (JPEG, PNG, HEIC) can be added.");
     if (list.some(function (f) { return f.size > MAX_PHOTO_BYTES; })) errors.push("A photo is larger than 20 MB.");
     return errors;
+  }
+
+  // times: ISO strings or ms of the account's earlier posts/replies/photos. Returns an error
+  // message when one more would go over the daily limit, otherwise "".
+  function dailyLimit(kind, times, now) {
+    now = now || Date.now();
+    var n = (times || []).filter(function (t) { return now - new Date(t).getTime() < 86400e3; }).length;
+    if (n < DAILY[kind]) return "";
+    return "Daily limit: up to " + DAILY[kind] + " " + kind + " a day. Try again tomorrow.";
   }
 
   function canEdit(post, user) { return !!(post && user && post.userId && post.userId === user.id); }
@@ -125,7 +137,8 @@
 
   var api = { DOMAINS: DOMAINS, MAX_PHOTOS: MAX_PHOTOS, PHOTO_PX: PHOTO_PX, LIMITS: LIMITS, SYNC_KEYS: SYNC_KEYS,
               isInhaEmail: isInhaEmail, cleanProfile: cleanProfile, authorLine: authorLine, cleanReply: cleanReply,
-              photoSize: photoSize, checkPhotos: checkPhotos, canEdit: canEdit, mergeSync: mergeSync };
+              photoSize: photoSize, checkPhotos: checkPhotos, canEdit: canEdit, mergeSync: mergeSync,
+              DAILY: DAILY, dailyLimit: dailyLimit };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.InhaCloud = api;
 })(this);

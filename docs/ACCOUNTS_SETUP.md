@@ -92,9 +92,13 @@ The database checks every request, whatever the app sends (tested by `test/db/ru
 | Any signed-in user | report a post once; 3 reports hide it |
 | Each user | read and write only their own synced data |
 | Team admins (`public.admins`) | delete any post or reply |
+| Every account | at most 10 posts, 50 replies and 30 photos in 24 hours (against spam) |
 
 Other Google accounts can sign in at Google but are signed out by the app with a message, and
-the database refuses their writes anyway. Photos are shrunk on the phone to 1280 px (about
+the database refuses their writes anyway. The libraries the app loads from CDNs (Leaflet, the
+Supabase client, the QR code maker) carry integrity hashes: if a CDN ever served a changed file,
+the browser would refuse it (the map then falls back to the offline sketch). Keep 2-step
+verification on the GitHub account that signs in to Supabase and on the team Google account. Photos are shrunk on the phone to 1280 px (about
 150–300 KB) before upload; the bucket accepts only JPEG, PNG and WebP up to 3 MB.
 
 **Moderation:** Supabase → Table Editor → `posts` (or `replies`): delete a row to remove it.
