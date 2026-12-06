@@ -444,6 +444,7 @@ await check("Reminders: a class starting in 10 minutes shows a reminder", async 
   await page.fill("#c-end", end);
   await page.fill("#c-place", "Library");
   await page.click("[data-testid=class-submit]");
+  if ((await page.textContent("[data-testid=class-submit]")).trim() === "Add anyway") await page.click("[data-testid=class-submit]");
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await page.waitForSelector("[data-testid=toast]:not([hidden])", { timeout: 3000 });
   const t = await page.textContent("[data-testid=toast]");
@@ -465,6 +466,74 @@ await check("Reminders: test button and calendar file with alarms", async () => 
   const ics = await page.evaluate(() => window.__inhaICS || "");
   if (!/BEGIN:VEVENT/.test(ics) || !/TRIGGER:-PT20M/.test(ics) || !/RRULE:FREQ=WEEKLY/.test(ics)) throw new Error("ics: " + ics.slice(0, 200));
   await page.screenshot({ path: path.join(out, "f10-schedule.png"), fullPage: true });
+});
+
+await check("Clash warning: a class at the same time as another asks first; 'Add anyway' adds it and marks both", async () => {
+  await tab("schedule");
+  if (!(await page.isVisible("#class-form"))) await page.click("#classes-panel summary");
+  const before = await page.locator("[data-testid=class-list] li.cls").count();
+  await page.fill("#c-name", "Clash Test");
+  await page.selectOption("#c-day", "3");
+  await page.fill("#c-start", "14:00");
+  await page.fill("#c-end", "15:30");
+  await page.fill("#c-place", "Library");
+  await page.click("[data-testid=class-submit]");
+  const warn = await page.textContent("#class-error");
+  if (!/Time clash with ISE3137 Operating System \(Wed 13:30–15:00\)/.test(warn)) throw new Error("warning: " + warn);
+  expectEq(await page.locator("[data-testid=class-list] li.cls").count(), before, "not added yet");
+  expectEq((await page.textContent("[data-testid=class-submit]")).trim(), "Add anyway", "button");
+  await page.click("[data-testid=class-submit]");
+  expectEq(await page.locator("[data-testid=class-list] li.cls").count(), before + 1, "added after confirming");
+  expectEq(await page.locator("[data-testid=class-list] .clash-tag").count() >= 2, true, "both classes marked");
+});
+
+await check("Grid view: the week as a timetable grid; tapping a class opens its room", async () => {
+  await page.click("[data-testid=view-grid]");
+  expectEq(await page.isVisible("[data-testid=week-grid]"), true, "grid shown");
+  expectEq(await page.isHidden("[data-testid=class-list]"), true, "list hidden");
+  const n = await page.locator("#week-grid .wg-cls").count();
+  expectEq(n, await page.locator("[data-testid=class-list] li.cls").count(), "one block per class");
+  expectEq(await page.locator("#week-grid .wg-cls.clash").count() >= 2, true, "clashes in red");
+  await page.locator("[data-testid=timetable]").screenshot({ path: path.join(out, "f15-grid.png") });
+  await page.click("#week-grid .wg-cls >> text=Operating System >> nth=0");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B6", "room of the class");
+  await tab("schedule");
+  await page.click("[data-testid=view-list]");
+});
+
+await check("Share timetable: link opens on another phone; compare free time with a friend", async () => {
+  await page.click("[data-testid=share-btn]");
+  const link = await page.inputValue("[data-testid=share-link]");
+  if (!/#t=[A-Za-z0-9_-]{20,}$/.test(link)) throw new Error("link: " + link);
+  const p2 = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  if (offline) await p2.route(/^https?:\/\//, (r) => r.abort());
+  await p2.goto(url);
+  await p2.evaluate(() => { localStorage.clear(); localStorage.setItem("inhaassist.classes", JSON.stringify([
+    { id: 1, name: "Marketing", day: 3, start: "09:00", end: "12:00", place: "Library" }])); });
+  await p2.goto("about:blank");
+  await p2.goto(link);
+  expectEq(await p2.isVisible("[data-testid=import-card]"), true, "import card on the friend's phone");
+  await p2.fill("[data-testid=import-name]", "Tuymurod");
+  await p2.click("[data-testid=import-friend]");
+  expectEq(await p2.textContent("#friend-chips .chip.on"), "Tuymurod", "friend saved");
+  await p2.click("#free-days >> text=Wed");
+  const free = await p2.$$eval("#free-list li", (els) => els.map((e) => e.textContent));
+  if (!free.some((t) => /^12:00–13:30 · both free for 1 h 30 min$/.test(t))) throw new Error("free: " + free.join(" | "));
+  await p2.screenshot({ path: path.join(out, "f16-free-time.png"), fullPage: true });
+  await p2.close();
+  await page.click("[data-testid=share-btn]");
+});
+
+await check("Free classrooms: Wednesday 14:00 lists free rooms, not 6-326 (Operating System)", async () => {
+  await tab("courses");
+  await page.click("#free-rooms summary");
+  await page.selectOption("[data-testid=fr-day]", "3");
+  await page.fill("[data-testid=fr-time]", "14:00");
+  await page.dispatchEvent("[data-testid=fr-time]", "change");
+  const rows = await page.$$eval("#fr-list .course-row .t", (els) => els.map((e) => e.textContent));
+  if (rows.length < 5 || rows.some((t) => /^6-326 /.test(t))) throw new Error("rows: " + rows.join(" | "));
+  await page.click("#fr-list .course-row >> nth=0");
+  expectEq(await page.isVisible("[data-testid=tab-campus]"), true, "opens the room on the map");
 });
 
 await check("Board (demo mode): sample posts, category filter, private info refused, new post on this phone", async () => {

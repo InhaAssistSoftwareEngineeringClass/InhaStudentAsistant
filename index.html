@@ -139,6 +139,24 @@
         <ul id="course-result-list" class="course-list"></ul>
       </section>
 
+      <!-- Free classrooms (from the course timetable) -->
+      <details id="free-rooms" class="card free-rooms" data-testid="free-rooms">
+        <summary><h2>Free classrooms</h2><span class="sub">Find an empty room to study in</span></summary>
+        <div class="fr-row">
+          <label for="fr-day" class="sr-only">Day</label>
+          <select id="fr-day" data-testid="fr-day">
+            <option value="1">Mon</option><option value="2">Tue</option><option value="3">Wed</option>
+            <option value="4">Thu</option><option value="5">Fri</option><option value="6">Sat</option>
+          </select>
+          <label for="fr-time" class="sr-only">Time</label>
+          <input id="fr-time" type="time" value="13:00" data-testid="fr-time">
+          <button id="fr-now" type="button" class="secondary" data-testid="fr-now">Now</button>
+        </div>
+        <p id="fr-sub" class="sub" data-testid="fr-sub"></p>
+        <ul id="fr-list" class="fr-list" data-testid="fr-list"></ul>
+        <p class="note-small">Uses the ISE and IBT course timetable only: other departments, club meetings or a locked door can still keep a room busy.</p>
+      </details>
+
       <!-- All courses of the two English-taught majors -->
       <section id="courses-panel" class="card courses-panel" data-testid="courses-panel">
         <h2>All courses</h2>
@@ -211,11 +229,66 @@
       </section>
 
       <!-- Weekly timetable -->
+      <!-- A friend's shared timetable, opened from a link -->
+      <section id="import-card" class="card import-card" data-testid="import-card" hidden>
+        <h2>Timetable from a friend</h2>
+        <p class="sub" id="import-sub"></p>
+        <ul id="import-list" class="import-list"></ul>
+        <label class="import-name">Friend's name <input id="import-name" maxlength="30" value="Friend" data-testid="import-name"></label>
+        <div class="rem-actions">
+          <button id="import-friend" type="button" data-testid="import-friend">Compare free time</button>
+          <button id="import-add" type="button" class="secondary" data-testid="import-add">Add to My classes</button>
+          <button id="import-cancel" type="button" class="secondary">Ignore</button>
+        </div>
+      </section>
+
+      <!-- Weekly timetable -->
       <section class="card" data-testid="timetable">
-        <h2>My week</h2>
-        <p class="sub" id="week-sub">Your classes, Monday to Sunday</p>
+        <div class="card-head">
+          <div>
+            <h2>My week</h2>
+            <p class="sub" id="week-sub">Your classes, Monday to Sunday</p>
+          </div>
+          <div class="view-switch" role="group" aria-label="View">
+            <button type="button" class="chip on" id="view-list" aria-pressed="true" data-testid="view-list">List</button>
+            <button type="button" class="chip" id="view-grid" aria-pressed="false" data-testid="view-grid">Grid</button>
+          </div>
+        </div>
         <ol id="class-list" class="week" data-testid="class-list"></ol>
+        <div id="week-grid" class="wgrid-wrap" data-testid="week-grid" hidden></div>
         <p id="week-empty" class="empty" data-testid="week-empty">No classes yet. Add your first class below.</p>
+        <div class="week-actions">
+          <button id="share-btn" type="button" class="secondary" data-testid="share-btn">Share my timetable</button>
+        </div>
+        <div id="share-panel" class="share-panel" data-testid="share-panel" hidden>
+          <p class="note-small">Anyone with this link sees your class names, times and rooms. Nothing is uploaded: the timetable is inside the link.</p>
+          <div class="share-row">
+            <label for="share-link" class="sr-only">Share link</label>
+            <input id="share-link" readonly data-testid="share-link">
+            <button id="share-copy" type="button" class="secondary" data-testid="share-copy">Copy</button>
+            <button id="share-native" type="button" class="secondary" hidden>Send…</button>
+          </div>
+          <div id="share-qr" class="share-qr" data-testid="share-qr" aria-label="QR code of the share link"></div>
+          <p id="share-qr-note" class="note-small" hidden>The QR code needs an internet connection the first time.</p>
+        </div>
+      </section>
+
+      <!-- Free time with friends -->
+      <section id="friends" class="card friends" data-testid="friends">
+        <h2>Free time with friends</h2>
+        <p class="sub">When are you both free to meet? Ask a friend to tap “Share my timetable” and send you the link.</p>
+        <div id="friend-pick" class="friend-pick" hidden>
+          <div class="year-chips" id="friend-chips" role="group" aria-label="Friend" data-testid="friend-chips"></div>
+          <div class="year-chips" id="free-days" role="group" aria-label="Day" data-testid="free-days"></div>
+          <ul id="free-list" class="free-list" data-testid="free-list"></ul>
+          <button id="friend-remove" type="button" class="secondary small" data-testid="friend-remove">Remove this friend</button>
+        </div>
+        <form id="friend-paste" class="share-row" autocomplete="off">
+          <label for="friend-link" class="sr-only">Paste a friend's link</label>
+          <input id="friend-link" placeholder="Or paste a friend's link here" data-testid="friend-link">
+          <button type="submit" class="secondary" data-testid="friend-open">Open</button>
+        </form>
+        <p id="friend-error" class="message error" hidden></p>
       </section>
 
       <!-- Add a class -->
@@ -360,6 +433,7 @@
   <script src="src/courses.js"></script>
   <script src="src/reminders.js"></script>
   <script src="src/nav.js"></script>
+  <script src="src/timetable.js"></script>
   <script src="data/board-config.js"></script>
   <script src="src/board.js"></script>
   <script src="src/app.js"></script>

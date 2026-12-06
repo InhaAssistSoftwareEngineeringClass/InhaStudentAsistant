@@ -619,11 +619,44 @@
     });
     var add = $("course-add");
     add.hidden = t.online;
-    add.onclick = function () { addCourseToClasses(c); };
+    clashConfirmed = null;
+    add.onclick = function () {
+      var fresh = C.toClasses(c, CD).filter(function (e) {
+        return !classes.some(function (k) { return k.courseId === c.id && k.day === e.day && k.start === e.start; });
+      });
+      var w = clashWarning(fresh);
+      if (w) {
+        $("course-note").textContent = w + " Tap “Add anyway” if you still want it.";
+        $("course-note").className = "note-small warn";
+        add.textContent = "Add anyway";
+        return;
+      }
+      $("course-note").className = "note-small";
+      addCourseToClasses(c);
+    };
+    $("course-note").className = "note-small";
     updateAddButton(c);
     $("course-note").textContent = t.online ? "" : "Period 1 starts at 9:00; each period is 30 minutes.";
     $("course-card").hidden = false;
     scrollToEl($("course-card"));
+  }
+
+  // ---------- Clash check: a new class that overlaps one already in My classes ----------
+  var TT = window.InhaTimetable, clashConfirmed = null;
+  function clashText(list) {
+    var seen = {};
+    return list.map(function (x) { return x.existing; }).filter(function (e) {
+      if (seen[e.id]) return false; seen[e.id] = true; return true;
+    }).map(function (e) { return e.name + " (" + DAYS[e.day] + " " + e.start + "–" + e.end + ")"; }).join(", ");
+  }
+  // First try: returns the warning text and remembers it; second try with the same classes: null (go ahead).
+  function clashWarning(newOnes) {
+    var found = TT ? TT.clashes(classes, newOnes) : [];
+    if (!found.length) { clashConfirmed = null; return null; }
+    var key = JSON.stringify(newOnes.map(function (n) { return [n.day, n.start, n.end, n.name]; }));
+    if (clashConfirmed === key) { clashConfirmed = null; return null; }
+    clashConfirmed = key;
+    return "Time clash with " + clashText(found) + ".";
   }
 
   function inClasses(c) {
@@ -1227,7 +1260,14 @@
     hideClassSuggest();
     var ok = $("class-ok");
     if (picked) {
-      var pc = picked.course, n = addCourseToClasses(pc);
+      var pc = picked.course;
+      var freshP = picked.entries.filter(function (e) {
+        return !classes.some(function (k) { return k.courseId === pc.id && k.day === e.day && k.start === e.start; });
+      });
+      var wP = clashWarning(freshP);
+      if (wP) { showClash(wP); return; }
+      $("class-error").className = "message error";
+      var n = addCourseToClasses(pc);
       $("class-error").hidden = true;
       ok.textContent = n ? "Added " + pc.title + ": " + picked.entries.map(function (x) { return DAYS[x.day] + " " + x.start; }).join(", ") + "."
                          : pc.title + " is already in My classes.";
@@ -1245,15 +1285,31 @@
       place: $("c-place").value.trim()
     };
     var err = $("class-error");
+    err.className = "message error";
     ok.hidden = true;
     if (!c.name || !c.place || S.minutesOf(c.start) === null) { err.textContent = "Fill in the course, time and room."; err.hidden = false; return; }
     if (S.minutesOf(c.end) !== null && S.minutesOf(c.end) <= S.minutesOf(c.start)) { err.textContent = "The end time must be after the start time."; err.hidden = false; return; }
     if (!placeTarget(c.place)) { err.textContent = "We could not find “" + c.place + "”. Use a building name and room, e.g. 60주년기념관 302."; err.hidden = false; return; }
+    var w = clashWarning([c]);
+    if (w) { showClash(w); return; }
     err.hidden = true;
     classes.push(c); save("classes", classes);
     $("c-name").value = ""; $("c-place").value = "";
     ok.textContent = "Added " + c.name + ": " + DAYS[c.day] + " " + c.start + "."; ok.hidden = false;
+    $("class-submit").textContent = "Add class";
     renderClasses();
+  });
+
+  function showClash(text) {
+    var err = $("class-error");
+    err.textContent = text + " Tap “Add anyway” if you still want it.";
+    err.className = "message warn"; err.hidden = false;
+    $("class-ok").hidden = true;
+    $("class-submit").textContent = "Add anyway";
+  }
+  // Editing the form after a clash warning asks again.
+  ["c-day", "c-start", "c-end"].forEach(function (id) {
+    $(id).addEventListener("change", function () { if (clashConfirmed) { clashConfirmed = null; $("class-error").hidden = true; $("class-submit").textContent = picked ? $("class-submit").textContent : "Add class"; } });
   });
 
   // A class's place can be "building room" or just a building.
@@ -1276,6 +1332,7 @@
     var ul = $("class-list");
     ul.innerHTML = "";
     var today = new Date().getDay(), lastDay = null;
+    var clashing = TT ? TT.clashIds(classes) : {};
     S.sortClasses(classes).forEach(function (c) {
       if (c.day !== lastDay) {
         var h = document.createElement("li");
@@ -1295,7 +1352,12 @@
       var where = document.createElement("span"); where.className = "where";
       where.textContent = placeLabel(c.place);
       go.appendChild(when); go.appendChild(what); go.appendChild(where);
-      go.setAttribute("aria-label", DAYS[c.day] + " " + c.start + ", " + c.name + ", " + where.textContent + ". Show on the map");
+      if (clashing[c.id]) {
+        var cl = document.createElement("span"); cl.className = "clash-tag"; cl.textContent = "Time clash";
+        what.appendChild(document.createTextNode(" ")); what.appendChild(cl);
+      }
+      go.setAttribute("aria-label", DAYS[c.day] + " " + c.start + ", " + c.name + ", " + where.textContent +
+        (clashing[c.id] ? ", time clash" : "") + ". Show on the map");
       go.addEventListener("click", function () { goToClass(c); });
       var del = document.createElement("button");
       del.type = "button"; del.className = "class-del"; del.setAttribute("aria-label", "Delete " + c.name + " on " + DAYS[c.day]);
@@ -1307,10 +1369,250 @@
       ul.appendChild(li);
     });
     $("week-empty").hidden = classes.length > 0;
+    $("share-btn").hidden = !classes.length;
+    if (!classes.length) $("share-panel").hidden = true;
+    renderGrid(clashing);
+    if (!$("share-panel").hidden) renderShare();
+    renderFriends();
     $("week-sub").textContent = classes.length ? classes.length + " class" + (classes.length > 1 ? "es" : "") + " a week · tap one to see the room" : "Your classes, Monday to Sunday";
     renderNextClass();
     renderReminderStatus();
   }
+
+  // ---------- Grid view of the week ----------
+  var weekView = load("weekView", "list") === "grid" ? "grid" : "list";
+  function setWeekView(v) {
+    weekView = v; save("weekView", v);
+    $("view-list").classList.toggle("on", v === "list"); $("view-list").setAttribute("aria-pressed", v === "list");
+    $("view-grid").classList.toggle("on", v === "grid"); $("view-grid").setAttribute("aria-pressed", v === "grid");
+    renderClasses();
+  }
+  $("view-list").addEventListener("click", function () { setWeekView("list"); });
+  $("view-grid").addEventListener("click", function () { setWeekView("grid"); });
+
+  function renderGrid(clashing) {
+    var box = $("week-grid");
+    $("class-list").hidden = weekView === "grid";
+    box.hidden = weekView !== "grid" || !classes.length;
+    if (box.hidden) { box.innerHTML = ""; return; }
+    var HOUR = 44; // px per hour
+    var range = TT.gridRange(classes), hours = (range.to - range.from) / 60;
+    var days = [1, 2, 3, 4, 5];
+    if (classes.some(function (c) { return c.day === 6; })) days.push(6);
+    if (classes.some(function (c) { return c.day === 0; })) days.push(0);
+    var today = new Date().getDay(), nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    box.innerHTML = "";
+    var grid = document.createElement("div"); grid.className = "wgrid";
+    grid.style.gridTemplateColumns = "34px repeat(" + days.length + ", minmax(0, 1fr))";
+    // header row
+    grid.appendChild(document.createElement("div"));
+    days.forEach(function (d) {
+      var h = document.createElement("div"); h.className = "wg-day" + (d === today ? " today" : "");
+      h.textContent = DAYS[d]; grid.appendChild(h);
+    });
+    // time column
+    var times = document.createElement("div"); times.className = "wg-times"; times.style.height = hours * HOUR + "px";
+    for (var k = 0; k <= hours; k++) {
+      var t = document.createElement("span"); t.style.top = k * HOUR + "px";
+      t.textContent = String(range.from / 60 + k); times.appendChild(t);
+    }
+    grid.appendChild(times);
+    days.forEach(function (d) {
+      var col = document.createElement("div"); col.className = "wg-col" + (d === today ? " today" : "");
+      col.style.height = hours * HOUR + "px"; col.style.backgroundSize = "100% " + HOUR + "px";
+      TT.lanes(classes.filter(function (c) { return c.day === d; })).forEach(function (it) {
+        var c = it.cls, s0 = TT.min(c.start), e0 = TT.min(c.end);
+        var b = document.createElement("button"); b.type = "button";
+        b.className = "wg-cls" + (clashing[c.id] ? " clash" : "");
+        b.style.top = ((s0 - range.from) / 60 * HOUR) + "px";
+        b.style.height = Math.max(18, (e0 - s0) / 60 * HOUR - 2) + "px";
+        b.style.left = (it.lane / it.lanes * 100) + "%";
+        b.style.width = "calc(" + (100 / it.lanes) + "% - 2px)";
+        var n = document.createElement("b"); n.textContent = c.name.replace(/^[A-Z]{3}\d{4}\s+/, "");
+        var r = document.createElement("span"); r.textContent = c.place;
+        b.appendChild(n); b.appendChild(r);
+        b.setAttribute("aria-label", DAYS[c.day] + " " + c.start + "–" + c.end + ", " + c.name + ", " + c.place + (clashing[c.id] ? ", time clash" : ""));
+        b.addEventListener("click", function () { goToClass(c); });
+        col.appendChild(b);
+      });
+      if (d === today && nowMin > range.from && nowMin < range.to) {
+        var line = document.createElement("i"); line.className = "wg-now"; line.style.top = ((nowMin - range.from) / 60 * HOUR) + "px";
+        col.appendChild(line);
+      }
+      grid.appendChild(col);
+    });
+    box.appendChild(grid);
+  }
+
+  // ---------- Share my timetable (link + QR) ----------
+  function shareUrl() {
+    var base = location.href.split("#")[0];
+    return base + "#t=" + TT.encodeShare(classes);
+  }
+  function renderShare() {
+    var url = shareUrl();
+    $("share-link").value = url;
+    $("share-native").hidden = !navigator.share;
+    var qr = $("share-qr");
+    qr.innerHTML = "";
+    loadQr(function (ok) {
+      $("share-qr-note").hidden = ok;
+      if (!ok) return;
+      try { new window.QRCode(qr, { text: url, width: 200, height: 200, correctLevel: window.QRCode.CorrectLevel.L }); }
+      catch (e) { $("share-qr-note").hidden = false; $("share-qr-note").textContent = "This timetable is too long for a QR code; send the link instead."; }
+    });
+  }
+  var qrState = null, qrWaiters = [];
+  function loadQr(cb) {
+    if (window.QRCode) return cb(true);
+    if (qrState === "failed") return cb(false);
+    qrWaiters.push(cb);
+    if (qrState === "loading") return;
+    qrState = "loading";
+    var sc = document.createElement("script");
+    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
+    sc.onload = function () { qrState = window.QRCode ? "ok" : "failed"; qrWaiters.splice(0).forEach(function (f) { f(!!window.QRCode); }); };
+    sc.onerror = function () { qrState = "failed"; qrWaiters.splice(0).forEach(function (f) { f(false); }); };
+    document.head.appendChild(sc);
+  }
+  $("share-btn").addEventListener("click", function () {
+    var p = $("share-panel"); p.hidden = !p.hidden;
+    if (!p.hidden) { renderShare(); scrollToEl(p); }
+  });
+  $("share-copy").addEventListener("click", function () {
+    var inp = $("share-link"), b = $("share-copy");
+    function done(t) { b.textContent = t; setTimeout(function () { b.textContent = "Copy"; }, 1500); }
+    try {
+      navigator.clipboard.writeText(inp.value).then(function () { done("Copied"); }, function () { inp.select(); done("Select + copy"); });
+    } catch (e) { inp.select(); done("Select + copy"); }
+  });
+  $("share-native").addEventListener("click", function () {
+    try { navigator.share({ title: "My timetable (InhaAssist)", url: $("share-link").value }).catch(function () {}); } catch (e) {}
+  });
+
+  // ---------- Friends: open a shared link, compare free time ----------
+  var friends = load("friends", []) || [], friendSel = 0, freeDay = null, pendingImport = null;
+  function shareCodeFrom(text) {
+    var m = String(text || "").match(/#t=([A-Za-z0-9_-]+)/) || String(text || "").match(/^\s*([A-Za-z0-9_-]{16,})\s*$/);
+    return m ? m[1] : null;
+  }
+  function openShared(code) {
+    var list = TT.decodeShare(code);
+    if (!list || !list.length) return false;
+    pendingImport = list;
+    setTab("schedule");
+    $("import-sub").textContent = list.length + " class" + (list.length > 1 ? "es" : "") + " a week. Nothing is saved until you choose.";
+    var ul = $("import-list"); ul.innerHTML = "";
+    S.sortClasses(list).forEach(function (c) {
+      var li = document.createElement("li");
+      li.textContent = DAYS[c.day] + " " + c.start + "–" + c.end + " · " + c.name + " · " + c.place;
+      ul.appendChild(li);
+    });
+    $("import-card").hidden = false;
+    scrollToEl($("import-card"));
+    return true;
+  }
+  function closeImport() {
+    pendingImport = null; $("import-card").hidden = true;
+    try { history.replaceState(null, "", "#schedule"); } catch (e) {}
+  }
+  $("import-friend").addEventListener("click", function () {
+    if (!pendingImport) return;
+    var name = $("import-name").value.trim().slice(0, 30) || "Friend";
+    friends = friends.filter(function (f) { return f.name !== name; });
+    friends.push({ name: name, classes: pendingImport }); save("friends", friends);
+    friendSel = friends.length - 1; freeDay = null;
+    closeImport(); renderFriends(); scrollToEl($("friends"));
+  });
+  $("import-add").addEventListener("click", function () {
+    if (!pendingImport) return;
+    var added = 0;
+    pendingImport.forEach(function (c) {
+      var exists = classes.some(function (k) { return k.day === c.day && k.start === c.start && k.name === c.name; });
+      if (!exists) { classes.push({ id: Date.now() + added, name: c.name, day: c.day, start: c.start, end: c.end, place: c.place }); added++; }
+    });
+    save("classes", classes); closeImport(); renderClasses();
+    var ok = $("class-ok"); ok.textContent = added ? "Added " + added + " class" + (added > 1 ? "es" : "") + " from the shared timetable." : "Those classes are already in My classes."; ok.hidden = false;
+    $("classes-panel").open = true;
+  });
+  $("import-cancel").addEventListener("click", closeImport);
+  $("friend-paste").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var code = shareCodeFrom($("friend-link").value), err = $("friend-error");
+    if (!code || !openShared(code)) { err.textContent = "That doesn't look like an InhaAssist timetable link."; err.hidden = false; return; }
+    err.hidden = true; $("friend-link").value = "";
+  });
+  $("friend-remove").addEventListener("click", function () {
+    friends.splice(friendSel, 1); save("friends", friends); friendSel = 0; renderFriends();
+  });
+
+  function fmtMins(m) { var h = Math.floor(m / 60), r = m % 60; return (h ? h + " h" : "") + (h && r ? " " : "") + (r ? r + " min" : ""); }
+  function renderFriends() {
+    var pick = $("friend-pick");
+    pick.hidden = !friends.length;
+    if (!friends.length) return;
+    if (friendSel >= friends.length) friendSel = 0;
+    var chips = $("friend-chips"); chips.innerHTML = "";
+    friends.forEach(function (f, i) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "chip" + (i === friendSel ? " on" : "");
+      b.textContent = f.name; b.setAttribute("aria-pressed", i === friendSel);
+      b.addEventListener("click", function () { friendSel = i; renderFriends(); });
+      chips.appendChild(b);
+    });
+    var today = new Date().getDay();
+    if (freeDay === null) freeDay = today >= 1 && today <= 5 ? today : 1;
+    var dayBox = $("free-days"); dayBox.innerHTML = "";
+    [1, 2, 3, 4, 5].forEach(function (d) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "chip" + (d === freeDay ? " on" : "");
+      b.textContent = DAYS[d]; b.setAttribute("aria-pressed", d === freeDay);
+      b.addEventListener("click", function () { freeDay = d; renderFriends(); });
+      dayBox.appendChild(b);
+    });
+    var f = friends[friendSel];
+    var slots = TT.freeTogether([classes, f.classes], freeDay, { from: "09:00", to: "21:00", minMinutes: 30 });
+    var ul = $("free-list"); ul.innerHTML = "";
+    if (!slots.length) {
+      var li0 = document.createElement("li"); li0.className = "none"; li0.textContent = "No common free time of 30 min or more on " + DAYS[freeDay] + " (9:00–21:00).";
+      ul.appendChild(li0);
+    }
+    slots.forEach(function (sl) {
+      var li = document.createElement("li");
+      var t = document.createElement("b"); t.textContent = sl.start + "–" + sl.end;
+      li.appendChild(t); li.appendChild(document.createTextNode(" · both free for " + fmtMins(sl.minutes)));
+      ul.appendChild(li);
+    });
+  }
+
+  // ---------- Free classrooms (Courses tab) ----------
+  function renderFreeRooms() {
+    if (!TT || !C || !CD) return;
+    var day = parseInt($("fr-day").value, 10), time = $("fr-time").value || "13:00";
+    var rooms = TT.emptyRooms(CD, day, time, C.parseTime);
+    var ul = $("fr-list"); ul.innerHTML = "";
+    $("fr-sub").textContent = rooms.length + " room" + (rooms.length === 1 ? "" : "s") + " free on " + DAYS[day] + " at " + time + ", longest free first";
+    rooms.forEach(function (r) {
+      var b = byId(r.buildingId); if (!b) return;
+      var li = document.createElement("li"), go = document.createElement("button");
+      go.type = "button"; go.className = "course-row";
+      var t = document.createElement("span"); t.className = "t";
+      t.textContent = r.roomCode + " · " + (r.label || b.shortEn || b.nameEn) + (r.wing ? " · " + r.wing : "");
+      var d = document.createElement("span"); d.className = "d";
+      d.textContent = r.freeUntil ? "Free until " + r.freeUntil : "Free for the rest of the day";
+      go.appendChild(t); go.appendChild(d);
+      go.addEventListener("click", function () { $("search-input").value = r.roomCode; openRoom(b, r.room); });
+      li.appendChild(go); ul.appendChild(li);
+    });
+  }
+  function freeRoomsNow() {
+    var n = new Date(), d = n.getDay();
+    $("fr-day").value = String(d >= 1 && d <= 6 ? d : 1);
+    $("fr-time").value = (n.getHours() < 10 ? "0" : "") + n.getHours() + ":" + (n.getMinutes() < 10 ? "0" : "") + n.getMinutes();
+    renderFreeRooms();
+  }
+  $("fr-day").addEventListener("change", renderFreeRooms);
+  $("fr-time").addEventListener("change", renderFreeRooms);
+  $("fr-now").addEventListener("click", freeRoomsNow);
+  $("free-rooms").addEventListener("toggle", function () { if ($("free-rooms").open && !$("fr-list").children.length) freeRoomsNow(); });
 
   // "M-224" -> "M-224 · M Building (Continuing Education)"
   function placeLabel(place) {
@@ -1369,7 +1671,11 @@
   Array.prototype.forEach.call(document.querySelectorAll(".tabbar button"), function (b) {
     b.addEventListener("click", function () { setTab(b.getAttribute("data-tab")); });
   });
-  window.addEventListener("hashchange", function () { var t = tabFromHash(); if (t) setTab(t); });
+  window.addEventListener("hashchange", function () {
+    var code = shareCodeFrom(location.hash);
+    if (code) { openShared(code); return; }
+    var t = tabFromHash(); if (t) setTab(t);
+  });
   Array.prototype.forEach.call(document.querySelectorAll("button.close[data-close]"), function (b) {
     b.addEventListener("click", function () { $(b.getAttribute("data-close")).hidden = true; });
   });
@@ -1750,7 +2056,9 @@
     renderCourseList();
   } else { $("tabbtn-courses").hidden = true; }
   if (classes.length) $("classes-panel").open = false;
-  setTab(tabFromHash() || "campus", true);
+  setWeekView(weekView);
+  var startCode = shareCodeFrom(location.hash);
+  if (!(startCode && openShared(startCode))) setTab(tabFromHash() || "campus", true);
   initReminders();
   window.__inhaMapKind = map.kind; // read by e2e tests
 })();
