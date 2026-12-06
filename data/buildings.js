@@ -611,6 +611,15 @@
       { lat: 37.447687, lng: 126.659437, coordStatus: "verified", coordSource: "Google Maps Plus Code CMX5+3Q", verifiedOn: "2026-10-16", shortEn: "2nd/3rd Dormitory" })
   ];
 
+  // The short code on each building's sign badge in the app, the way students say it:
+  // "N호관" buildings use their number (본관 is 1호관, 학생회관 is 7호관), 60주년기념관 is "60",
+  // M Building (평생교육관) is "M" as in course rooms like M-224, and other places get a
+  // letter (P for parking, as on road signs).
+  var SIGNS = { MAIN: "1", B2: "2", B60: "60", B4: "4", B5: "5", B6: "6", B7: "7", LIB: "L", B9: "9",
+    WEST: "W", CLUB: "C", HT: "HT", LAW: "LS", ROTC: "R", CCE: "M", DREAM: "DC", GYM: "G", FIELD: "F",
+    BBALL: "B", TENNIS: "T", BANK: "₩", PARK: "P", DORM1: "D1", DORM23: "D2" };
+  BUILDINGS.forEach(function (x) { x.sign = SIGNS[x.id] || String(x.mapNo || ""); });
+
   if (typeof module !== "undefined" && module.exports) {
     module.exports = BUILDINGS;
   } else {

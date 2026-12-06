@@ -4,21 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>InhaAssist</title>
-  <meta name="theme-color" content="#0b4ea2">
+  <meta name="theme-color" content="#0B2A5B">
   <meta name="description" content="Find Inha University buildings and rooms in English">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="InhaAssist">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-  <link rel="stylesheet" href="styles.css?v=13" id="app-css">
+  <link rel="stylesheet" href="styles.css?v=14" id="app-css">
 </head>
 <body>
   <header class="top">
     <div class="top-in">
-      <h1>InhaAssist</h1>
-      <p class="tag" id="page-tag">Buildings, rooms and walking routes</p>
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+          <rect width="100" height="100" rx="22" fill="#FFC629"/>
+          <g class="brand-pin">
+            <path d="M50 89 C44 77 23 63 23 40 A27 27 0 1 1 77 40 C77 63 56 77 50 89 Z" fill="#0B2A5B"/>
+            <circle cx="50" cy="29.5" r="6.5" fill="#FFC629"/>
+            <rect x="44.5" y="40.5" width="11" height="25" rx="5.5" fill="#FFC629"/>
+          </g>
+        </svg>
+        <div class="brand-text">
+          <h1>InhaAssist</h1>
+          <p class="tag" id="page-tag">Buildings, rooms and walking routes</p>
+        </div>
+      </div>
+      <button type="button" id="hdr-next" class="hdr-next" data-testid="hdr-next" hidden>
+        <span class="nc-label" id="nc-when"></span>
+        <span class="nc-main"><span class="sign" id="nc-sign" aria-hidden="true"></span><span class="nc-name" id="nc-name"></span></span>
+        <span class="nc-room" id="nc-room"></span>
+      </button>
     </div>
   </header>
 
@@ -53,11 +71,14 @@
       </section>
 
       <section id="building-card" class="card" data-testid="building-card" hidden>
-        <div class="card-head">
-          <h2 id="building-name" data-testid="building-name"></h2>
+        <div class="plate">
+          <span class="sign sign-lg" id="building-sign" aria-hidden="true"></span>
+          <div class="plate-name">
+            <h2 id="building-name" data-testid="building-name"></h2>
+            <p id="building-ko" class="ko"></p>
+          </div>
           <button id="save-btn" type="button" class="star" aria-pressed="false" data-testid="save-btn">☆ Save</button>
         </div>
-        <p id="building-ko" class="ko"></p>
         <p id="building-houses" class="houses" data-testid="building-houses"></p>
         <p class="note" id="coord-note"></p>
         <button id="view-directory" type="button" data-testid="view-directory">View Directory</button>
@@ -416,7 +437,8 @@
     </section>
 
     <footer class="foot">
-      Prototype for ISE4133 · Team 10 · Positions checked on campus by the team (Oct 2026). Some room lists are sample data.
+      A student project for ISE4133 by Team 10, not an official Inha University app.
+      Building positions were checked on campus by the team; some room lists are sample data.
     </footer>
   </main>
 
@@ -469,20 +491,20 @@
 
   <!-- Leaflet from CDN; app.js falls back to a simple offline map if it fails to load. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script src="data/buildings.js?v=13"></script>
-  <script src="data/paths.js?v=13"></script>
-  <script src="src/route.js?v=13"></script>
-  <script src="src/search.js?v=13"></script>
-  <script src="data/courses.js?v=13"></script>
-  <script src="src/courses.js?v=13"></script>
-  <script src="src/reminders.js?v=13"></script>
-  <script src="src/nav.js?v=13"></script>
-  <script src="src/timetable.js?v=13"></script>
-  <script src="data/indoor.js?v=13"></script>
-  <script src="src/indoor.js?v=13"></script>
-  <script src="data/board-config.js?v=13"></script>
-  <script src="src/board.js?v=13"></script>
-  <script src="src/app.js?v=13"></script>
+  <script src="data/buildings.js?v=14"></script>
+  <script src="data/paths.js?v=14"></script>
+  <script src="src/route.js?v=14"></script>
+  <script src="src/search.js?v=14"></script>
+  <script src="data/courses.js?v=14"></script>
+  <script src="src/courses.js?v=14"></script>
+  <script src="src/reminders.js?v=14"></script>
+  <script src="src/nav.js?v=14"></script>
+  <script src="src/timetable.js?v=14"></script>
+  <script src="data/indoor.js?v=14"></script>
+  <script src="src/indoor.js?v=14"></script>
+  <script src="data/board-config.js?v=14"></script>
+  <script src="src/board.js?v=14"></script>
+  <script src="src/app.js?v=14"></script>
   <script>
     // Install as an app / work offline. Service workers only run on http(s), not file://.
     if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
