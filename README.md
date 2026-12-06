@@ -3,18 +3,23 @@
 Mobile-first English campus directory for international students at Inha University.
 ISE4133 Software Engineering, Team 10 (Zikrilloh, Tuymurod).
 
-Search a building in English or Korean, see it pinned on the campus map (S1), then open its
-floor-by-floor English room directory and filter by room number (S2).
+Find buildings and rooms in English, walk there with turn-by-turn and voice guidance, look up
+ISE and IBT courses and professors, keep your timetable with reminders, and read or post
+announcements on the student board.
 
-> **Temporary data.** Building pin positions are *approximate* and room lists are *sample data*
-> (see `data/buildings.js`). Checking pins on the real campus is planned for Week 10.
+> **Data status.** All 24 building positions were checked on campus by the team (Oct 2026).
+> Most room lists are still *sample data* (marked in the app); real floor plans are being
+> collected. The student board runs in demo mode until the team connects it
+> ([docs/BOARD_SETUP.md](docs/BOARD_SETUP.md)).
 
 ## Run
 
 No build step and no API key.
 
+- **Recommended (Mac/Linux):** in the project folder run `python3 -m http.server 8000`, then
+  open http://localhost:8000 in Safari or Chrome. Everything works this way, including location.
 - **Quickest:** open `index.html` in a browser (double-click). Use your phone's width
-  in DevTools (e.g. 390 px) to see the mobile layout.
+  in DevTools (e.g. 390 px) to see the mobile layout. Offline mode and location may not work.
 - **On a phone over Wi-Fi:** `npm start` (or `python3 -m http.server 8080`), then open
   `http://<your-computer-IP>:8080` on the phone.
 
@@ -27,13 +32,14 @@ and pins still work.
 
 ## Features
 
-The app has three tabs at the bottom (each has its own address: `#campus`, `#courses`, `#schedule`):
+The app has four tabs at the bottom (each has its own address: `#campus`, `#courses`, `#schedule`, `#board`):
 
 | Tab | What is on it |
 |---|---|
-| **Campus** | Search buildings and rooms, map, building card, floor directory, walking routes, saved places |
-| **Courses** | ISE and IBT courses and professors: search, course card, full list by major and year |
-| **Schedule** | Next class, class reminders, your week (grouped by day), add a class |
+| **Campus** | Search buildings and rooms, map, building card, floor directory, walking routes and live navigation, saved places |
+| **Courses** | ISE and IBT courses and professors: search, course card, free classrooms, full list by major and year |
+| **Schedule** | Next class, class reminders, your week (list or grid), share your timetable, free time with friends, add a class |
+| **Board** | Announcements from students: housing, questions, lost & found, events |
 
 - **Search** a building in English or Korean, by official name, map number, alias or wing code (2남, 5서).
   **Suggestions appear while you type** (`lib` → Library, `dorm` → both dormitories). Words can be
@@ -66,6 +72,8 @@ The app has three tabs at the bottom (each has its own address: `#campus`, `#cou
   directions: "Head east on Inha-ro for 200 meters, then turn left", "In 30 meters, turn left",
   "You have arrived at …". The screen stays on while walking. **Preview the walk** plays the
   route at about 8× speed, for demos indoors.
+- **Avoid stairs**: a step-free route option (wheelchair, luggage, bike). The route info says
+  "No stairs on this route", or that no step-free way exists.
 - **Saved and recent places** for one-tap access.
 - **My classes**: type a few letters of a course name or number and pick it from the suggestions;
   the day, times and room are filled in for you, and every weekly meeting is added in one tap.
@@ -76,6 +84,20 @@ The app has three tabs at the bottom (each has its own address: `#campus`, `#cou
   InhaAssist is open or in the background (on iPhone: after "Add to Home Screen"); a reminder
   also shows inside the app. **Add classes to my phone calendar** saves every class as a weekly
   event with the same alarm, so the phone reminds you even when the app is closed.
+- **Time clash warning**: adding a class that overlaps another asks first ("Add anyway"); both
+  classes are marked "Time clash" in the week.
+- **Week as a grid** (List | Grid): a Mon–Fri timetable with a red line at the current time;
+  tap a class to see its room.
+- **Share my timetable** as a link or QR code. The timetable is encoded inside the link (nothing
+  is uploaded). A friend who opens it can **compare free time** ("12:00–13:30 · both free for
+  1 h 30 min") or copy the classes into their own *My classes*.
+- **Free classrooms** (Courses tab): pick a day and time (or *Now*) to see rooms with no ISE/IBT
+  class then, and until when they stay free. Based on our two majors' timetable only.
+- **Student board** (Board tab): students post housing (flat or roommate), questions, lost &
+  found and events; filter by category, search, and report bad posts. Posts are stored in a
+  Google Sheet the team owns, through a small Google Apps Script (`tools/board-apps-script.gs`,
+  setup in [docs/BOARD_SETUP.md](docs/BOARD_SETUP.md)); the team moderates in the sheet. Posts
+  with phone numbers or student IDs are refused. Until connected, the board shows sample posts.
 - **Install as an app / works offline** when opened from the online (https) version.
 
 ## Walkway data (OpenStreetMap)
@@ -105,7 +127,7 @@ Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 70 unit tests: search, suggestions, courses, timetable lines, routes, walking guidance, reminders, data
+npm test                     # 84 unit tests: search, courses, routes, walking guidance, reminders, timetable, board, data
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium
 npm run e2e                  # acceptance criteria in a phone-sized browser, saves screenshots
@@ -137,6 +159,9 @@ without a position yet show "Map position not added yet" and no pin.
 | `src/courses.js` | Course times and rooms, course/professor search |
 | `src/reminders.js` | Which class is due for a reminder; calendar (.ics) file |
 | `src/nav.js` | Live walking guidance: position on the route, next turn, voice sentences |
+| `src/timetable.js` | Clashes, grid lanes, free time together, free classrooms, share links |
+| `src/board.js`, `data/board-config.js` | Student board: post checks, filters; connection URL |
+| `tools/board-apps-script.gs` | Board back end (Google Apps Script on the team's Google Sheet) |
 | `data/buildings.js` | Building records: names (EN/KO), aliases, coordinates, floors and rooms |
 | `data/courses.js`, `data/paths.js` | Courses (2026 Fall) and OpenStreetMap walkways |
 | `test/*.test.js` | Unit tests (Node built-in test runner) |
