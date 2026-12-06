@@ -2,13 +2,14 @@
  * InhaAssist service worker: lets the app install on a phone and keep working
  * with weak or no campus Wi-Fi. Only runs when the app is served over http(s).
  *
- * - App files and Leaflet: cached on install, served from cache, refreshed in the
- *   background (stale-while-revalidate), so a new version shows on the next visit.
+ * - App files: network first, so a new version shows on the very next load; the
+ *   cached copy is used only when the network is down (offline on campus).
+ * - Leaflet from the CDN: cached on install and served from cache.
  * - Map tiles: cached as you view them (max 400), so places you have looked at
  *   still show offline.
  * - Class reminders: tapping a reminder notification opens the app on the Schedule tab.
  */
-var VERSION = "inhaassist-v10";
+var VERSION = "inhaassist-v11";
 var APP_FILES = [
   "./", "index.html", "styles.css", "src/app.js", "src/search.js", "src/route.js", "src/courses.js", "src/reminders.js", "src/nav.js", "src/timetable.js", "src/board.js", "data/board-config.js", "data/buildings.js", "data/paths.js", "data/courses.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"
@@ -70,13 +71,30 @@ self.addEventListener("fetch", function (e) {
   var sameOrigin = url.indexOf(self.location.origin) === 0;
   if (!sameOrigin && url.indexOf("cdnjs.cloudflare.com/ajax/libs/leaflet/") < 0) return;
 
+  // Leaflet never changes at a fixed version: cache first.
+  if (!sameOrigin) {
+    e.respondWith(caches.open(VERSION).then(function (c) {
+      return c.match(req).then(function (hit) {
+        return hit || fetch(req).then(function (res) {
+          if (res && res.ok) c.put(req, res.clone());
+          return res;
+        });
+      });
+    }));
+    return;
+  }
+
+  // App files: network first, cache only as the offline fallback.
   e.respondWith(caches.open(VERSION).then(function (c) {
-    return c.match(req, { ignoreSearch: true }).then(function (hit) {
-      var refresh = fetch(req).then(function (res) {
-        if (res && res.ok) c.put(req, res.clone());
-        return res;
-      }).catch(function () { return hit; });
-      return hit || refresh;
+    return fetch(req, { cache: "no-cache" }).then(function (res) {
+      if (res && res.ok) c.put(req, res.clone());
+      return res;
+    }).catch(function () {
+      return c.match(req, { ignoreSearch: true }).then(function (hit) {
+        if (hit) return hit;
+        if (req.mode === "navigate") return c.match("index.html").then(function (page) { return page || Response.error(); });
+        return Response.error();
+      });
     });
   }));
 });
