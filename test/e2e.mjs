@@ -19,6 +19,11 @@ const page = await browser.newPage({
   geolocation: { latitude: 37.4479, longitude: 126.6536 }, permissions: ["geolocation"]
 });
 if (offline) await page.route(/^https?:\/\//, (r) => r.abort());
+// Tests never write to the team's real board: the main page runs the board in demo mode
+// (the "Board (connected)" check uses a fake board on its own page).
+await page.addInitScript(() => {
+  let b; Object.defineProperty(window, "INHA_BOARD", { configurable: true, get: () => b, set: (v) => { v.url = ""; b = v; } });
+});
 
 let failures = 0;
 async function check(name, fn) {

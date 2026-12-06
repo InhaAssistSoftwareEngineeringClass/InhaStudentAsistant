@@ -24,7 +24,7 @@ Tester for Zikrilloh's features: **Tuymurod** · Date: ______ · Device/browser:
 | Z6 | Avoid stairs | Tick "Avoid stairs" | Route redrawn, "No stairs on this route." | |
 | Z7 | Preview the walk + voice | Show route → Preview the walk (sound on) | Dot moves, panel shows next turn, voice speaks, ends with "You have arrived" | |
 | Z8 | ⚠ Start walking outdoors | On a phone outdoors, Start walking, walk ~100 m, then go off the route | Dot follows you; after going off the route: "Rerouting" | |
-| Z9 | Board demo mode | Board tab | 3 sample posts, "Demo mode" status | |
+| Z9 | Board is shared | Phone A: Board → ＋ New post → Post. Phone B: Board → ↻ | The post shows on phone B and as a row in the "InhaAssist board" sheet; delete the row afterwards | |
 | Z10 | ⚠ Board privacy check | New post with `010-1234-5678` in the text | Refused: "Remove phone numbers…" | |
 | Z11 | Board post + filter | Post a housing post, then tap "Housing" | Your post is listed under Housing | |
 

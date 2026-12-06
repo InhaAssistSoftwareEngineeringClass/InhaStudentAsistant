@@ -7,7 +7,7 @@
  */
 (function (root) {
   var BOARD = {
-    url: "",
+    url: "https://script.google.com/macros/s/AKfycbzJK5bguUJ_gOgNHXfo4USD_jwkrJ6-3LfamD7Bd6pwTv1D6-i91oh2ngxIkGrwoSXgdA/exec",
 
     // Shown only in demo mode, clearly marked as samples.
     samples: [

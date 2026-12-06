@@ -11,8 +11,8 @@ announcements on the student board.
 > Real room lists, read from the escape-plan signs the team photographed (Dec 2026), cover
 > the Student Center (floors 2–6), the M Building (floors 2–3) and 6.9호관 (Buildings 6 and 9,
 > floors 2–7); see [docs/floorplans](docs/floorplans/README.md). Other buildings still use
-> *sample data* (marked in the app). The student board runs in demo mode until the team connects it
-> ([docs/BOARD_SETUP.md](docs/BOARD_SETUP.md)).
+> *sample data* (marked in the app). The student board is connected to the team's Google Sheet
+> (see [docs/BOARD_SETUP.md](docs/BOARD_SETUP.md)): posts are shared between everyone using the app.
 
 ## Run
 
@@ -112,7 +112,8 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
   found and events; filter by category, search, and report bad posts. Posts are stored in a
   Google Sheet the team owns, through a small Google Apps Script (`tools/board-apps-script.gs`,
   setup in [docs/BOARD_SETUP.md](docs/BOARD_SETUP.md)); the team moderates in the sheet. Posts
-  with phone numbers or student IDs are refused. Until connected, the board shows sample posts.
+  with phone numbers or student IDs are refused. Connected since 2026-12-06 (sheet
+  "InhaAssist board"); with the URL removed from `data/board-config.js` it falls back to demo mode.
 - **Install as an app / works offline** when opened from the online (https) version.
 
 ## Walkway data (OpenStreetMap)
