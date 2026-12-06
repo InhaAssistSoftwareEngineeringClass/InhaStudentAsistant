@@ -9,7 +9,7 @@
  *   still show offline.
  * - Class reminders: tapping a reminder notification opens the app on the Schedule tab.
  */
-var VERSION = "inhaassist-v12";
+var VERSION = "inhaassist-v13";
 var APP_FILES = [
   "./", "index.html", "styles.css", "src/app.js", "src/search.js", "src/route.js", "src/courses.js", "src/reminders.js", "src/nav.js", "src/timetable.js", "src/indoor.js", "src/board.js", "data/board-config.js", "data/buildings.js", "data/indoor.js", "data/paths.js", "data/courses.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"
@@ -28,7 +28,8 @@ var TILE_CACHE = "inhaassist-tiles", MAX_TILES = 400;
 
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {
-    return c.addAll(APP_FILES).then(function () {
+    // cache: "reload" skips the browser's HTTP cache, so the offline copy is the current file
+    return c.addAll(APP_FILES.map(function (u) { return new Request(u, { cache: "reload" }); })).then(function () {
       return Promise.all(CDN_FILES.concat(FLOOR_MAPS).map(function (u) { return c.add(u).catch(function () {}); }));
     });
   }).then(function () { return self.skipWaiting(); }));
@@ -90,7 +91,8 @@ self.addEventListener("fetch", function (e) {
 
   // App files: network first, cache only as the offline fallback.
   e.respondWith(caches.open(VERSION).then(function (c) {
-    return fetch(req, { cache: "no-cache" }).then(function (res) {
+    var fresh = req.mode === "navigate" ? fetch(req) : fetch(new Request(req.url, { cache: "no-cache", credentials: "same-origin" }));
+    return fresh.then(function (res) {
       if (res && res.ok) c.put(req, res.clone());
       return res;
     }).catch(function () {
