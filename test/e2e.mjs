@@ -677,6 +677,53 @@ await check("Board (demo mode): sample posts, category filter, private info refu
   await page.screenshot({ path: path.join(out, "f14-board.png"), fullPage: true });
 });
 
+await check("Voice search: 'Where is six three two six?' opens room 6-326 inside and answers out loud", async () => {
+  const hasRecog = await page.evaluate(() => "webkitSpeechRecognition" in window || "SpeechRecognition" in window);
+  await tab("campus");
+  expectEq(await page.isVisible("[data-testid=mic-btn]"), hasRecog, "microphone button only where supported");
+  const r = await page.evaluate(() => window.__inhaVoice.hear("Where is six three two six?"));
+  expectEq(r.query, "6-326", "heard as");
+  expectEq(await page.inputValue("[data-testid=search-input]"), "6-326", "search box");
+  await page.waitForSelector("[data-testid=indoor]", { state: "visible" });
+  expectEq(await page.textContent("[data-testid=indoor-title]"), "Room 326", "inside map opened");
+  if (!/^Room 326 is in Building #6, on the 3rd floor\./.test(r.answer)) throw new Error("answer: " + r.answer);
+  const lib = await page.evaluate(() => window.__inhaVoice.hear("Take me to the library please"));
+  expectEq(await page.textContent("[data-testid=building-name]"), "Jungseok Memorial Library", "library opened");
+  if (!/^Here is Jungseok Memorial Library\./.test(lib.answer)) throw new Error("answer: " + lib.answer);
+  const rm = await page.evaluate(() => window.__inhaVoice.hear("where is room 101"));
+  expectEq(rm.kind, "room", "'room 101' uses the building on screen");
+  const none = await page.evaluate(() => window.__inhaVoice.hear("banana spaceship"));
+  if (!/^I could not find that/.test(none.answer)) throw new Error("answer: " + none.answer);
+});
+
+await check("Weather in the header: temperature and 'Rain at …: take an umbrella' from the forecast", async () => {
+  // A forecast made for "now": cloudy 7.6°, rain in three hours.
+  const off = 9 * 3600e3, now = Date.now();
+  const key = (ms) => new Date(ms + off).toISOString().slice(0, 13) + ":00";
+  const start = Math.floor((now + off) / 86400e3) * 86400e3 - off;
+  const time = [], temp = [], prob = [], mm = [], code = [];
+  for (let h = 0; h < 48; h++) { time.push(key(start + h * 3600e3)); temp.push(8); prob.push(0); mm.push(0); code.push(3); }
+  const rainAt = time.indexOf(key(now + 3 * 3600e3));
+  prob[rainAt] = 80; code[rainAt] = 61;
+  const body = JSON.stringify({ utc_offset_seconds: 32400, current: { temperature_2m: 7.6, weather_code: 3, precipitation: 0, is_day: 1 },
+    hourly: { time, temperature_2m: temp, precipitation_probability: prob, precipitation: mm, weather_code: code } });
+  const p3 = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  if (offline) await p3.route(/^https?:\/\//, (r) => r.abort());
+  await p3.route(/^https:\/\/api\.open-meteo\.com\//, (r) => r.fulfill({ contentType: "application/json", body }));
+  await p3.goto(url);
+  await p3.waitForSelector("[data-testid=wx]", { state: "visible", timeout: 5000 });
+  expectEq(await p3.textContent("#wx-temp"), "8°", "temperature");
+  const tip = await p3.textContent("[data-testid=wx-tip]");
+  if (!/^Rain (at|tomorrow at) \d{1,2} (am|pm): take an umbrella$/.test(tip)) throw new Error("tip: " + tip);
+  if (!/^Weather at Inha: 8 degrees, cloudy/.test(await p3.getAttribute("[data-testid=wx]", "aria-label"))) throw new Error("label");
+  await p3.screenshot({ path: path.join(out, "f18-weather-voice.png") });
+  // Offline next time: the saved forecast still shows
+  await p3.route(/^https:\/\/api\.open-meteo\.com\//, (r) => r.abort());
+  await p3.reload();
+  expectEq(await p3.isVisible("[data-testid=wx]"), true, "saved forecast shown offline");
+  await p3.close();
+});
+
 await check("Board (connected): loads posts from the sheet, posts and reports through it", async () => {
   const fake = { posts: [{ id: "a1", time: new Date().toISOString(), category: "question", title: "Where is the International Center?", body: "Which building and floor?", contact: "", name: "Mina" }], reports: [] };
   const p2 = await browser.newPage({ viewport: { width: 390, height: 844 } });

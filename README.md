@@ -115,6 +115,15 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
   with phone numbers or student IDs are refused. Connected since 2026-12-06 (sheet
   "InhaAssist board"); with the URL removed from `data/board-config.js` it falls back to demo mode.
 - **Install as an app / works offline** when opened from the online (https) version.
+- **Voice search** (microphone in the search box, Chrome and Edge; Safari support varies):
+  say "Where is 6-326?", "six three two six", "building six room three twenty six", "M 224"
+  or "take me to the library". The app runs the search, opens the place (and the route inside
+  for a room) and answers out loud, e.g. "Room 326 is in Building #6, on the 3rd floor."
+  "Room 101" alone means a room in the building on screen. Needs the https version or localhost.
+- **Weather on campus in the header** (Open-Meteo, free, no key): temperature and sky now,
+  plus one tip for the next 12 hours when it matters: "Rain at 3 pm: take an umbrella",
+  "Snow tomorrow at 8 am: dress warm", "Below freezing later: wear a warm coat". The last
+  forecast is kept for offline use (marked with its time when older than an hour).
 - **Look: campus wayfinding signs.** Every place carries a sign badge with the code students
   use for it (6 for 6호관, 60 for 60주년기념관, M for the M Building, P for parking), on the
   map labels, search results, saved places and the building card. Navy and signal yellow,
@@ -149,7 +158,7 @@ Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 95 unit tests: search, courses, routes, inside directions, walking guidance, reminders, timetable, board, data
+npm test                     # 103 unit tests: search, courses, routes, inside directions, voice, weather, walking guidance, reminders, timetable, board, data
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium
 npm run e2e                  # acceptance criteria in a phone-sized browser, saves screenshots
@@ -182,6 +191,7 @@ without a position yet show "Map position not added yet" and no pin.
 | `src/reminders.js` | Which class is due for a reminder; calendar (.ics) file |
 | `src/nav.js` | Live walking guidance: position on the route, next turn, voice sentences |
 | `src/timetable.js` | Clashes, grid lanes, free time together, free classrooms, share links |
+| `src/voice.js`, `src/weather.js` | Voice search (spoken words to a search) and the weather tip from the forecast |
 | `assets/logo.svg`, `icons/`, `assets/fonts/` | Our logo and app icons; Barlow fonts (OFL) |
 | `src/indoor.js`, `data/indoor.js`, `assets/floors/` | Directions inside: corridor routes on the floor photos, turn-by-turn steps; floor maps and room positions; the cropped sign photos |
 | `tools/indoor/` | How the floor maps are made: hand annotations per photo (`ann_*.py`), `build.py`, `grid.py` and `check.py` helpers |

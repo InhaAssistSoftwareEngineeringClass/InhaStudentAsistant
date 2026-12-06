@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="InhaAssist">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-  <link rel="stylesheet" href="styles.css?v=14" id="app-css">
+  <link rel="stylesheet" href="styles.css?v=15" id="app-css">
 </head>
 <body>
   <header class="top">
@@ -31,7 +31,13 @@
           <h1>InhaAssist</h1>
           <p class="tag" id="page-tag">Buildings, rooms and walking routes</p>
         </div>
+        <!-- Weather on campus (Open-Meteo); hidden until a forecast has loaded -->
+        <div class="wx" id="wx" role="img" data-testid="wx" hidden>
+          <svg class="wx-icon" id="wx-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"></svg>
+          <span class="wx-temp" id="wx-temp"></span>
+        </div>
       </div>
+      <p class="wx-tip" id="wx-tip" data-testid="wx-tip" hidden></p>
       <button type="button" id="hdr-next" class="hdr-next" data-testid="hdr-next" hidden>
         <span class="nc-label" id="nc-when"></span>
         <span class="nc-main"><span class="sign" id="nc-sign" aria-hidden="true"></span><span class="nc-name" id="nc-name"></span></span>
@@ -48,9 +54,13 @@
         <label for="search-input" class="sr-only">Building, or building and room from your timetable</label>
         <div class="search-box">
           <input id="search-input" name="q" type="search"
-                 placeholder="Building or room, e.g. Library, 60주년기념관 302"
+                 placeholder="Building or room, e.g. 6-326"
                  maxlength="60" data-testid="search-input"
                  role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
+          <!-- Voice search (shown only where the browser supports speech recognition) -->
+          <button type="button" id="mic-btn" class="mic" aria-label="Search by voice" aria-pressed="false" data-testid="mic-btn" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+          </button>
           <!-- Suggestions while typing -->
           <ul id="suggest" class="suggest" role="listbox" aria-label="Suggestions" data-testid="suggest" hidden></ul>
         </div>
@@ -491,20 +501,22 @@
 
   <!-- Leaflet from CDN; app.js falls back to a simple offline map if it fails to load. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script src="data/buildings.js?v=14"></script>
-  <script src="data/paths.js?v=14"></script>
-  <script src="src/route.js?v=14"></script>
-  <script src="src/search.js?v=14"></script>
-  <script src="data/courses.js?v=14"></script>
-  <script src="src/courses.js?v=14"></script>
-  <script src="src/reminders.js?v=14"></script>
-  <script src="src/nav.js?v=14"></script>
-  <script src="src/timetable.js?v=14"></script>
-  <script src="data/indoor.js?v=14"></script>
-  <script src="src/indoor.js?v=14"></script>
-  <script src="data/board-config.js?v=14"></script>
-  <script src="src/board.js?v=14"></script>
-  <script src="src/app.js?v=14"></script>
+  <script src="data/buildings.js?v=15"></script>
+  <script src="data/paths.js?v=15"></script>
+  <script src="src/route.js?v=15"></script>
+  <script src="src/search.js?v=15"></script>
+  <script src="data/courses.js?v=15"></script>
+  <script src="src/courses.js?v=15"></script>
+  <script src="src/reminders.js?v=15"></script>
+  <script src="src/nav.js?v=15"></script>
+  <script src="src/timetable.js?v=15"></script>
+  <script src="data/indoor.js?v=15"></script>
+  <script src="src/indoor.js?v=15"></script>
+  <script src="src/voice.js?v=15"></script>
+  <script src="src/weather.js?v=15"></script>
+  <script src="data/board-config.js?v=15"></script>
+  <script src="src/board.js?v=15"></script>
+  <script src="src/app.js?v=15"></script>
   <script>
     // Install as an app / work offline. Service workers only run on http(s), not file://.
     if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
