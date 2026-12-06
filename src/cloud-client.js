@@ -15,6 +15,7 @@
  *   client.listPosts(), createPost(fields, blobs), updatePost(id, fields, keep, blobs), deletePost(id)
  *   client.listReplies(postId), addReply(postId, body), deleteReply(id), report(postId)
  *   client.pullData(), pushData({ data, at })
+ *   client.deleteAccount()          -> deletes the photos, then the account with everything in it
  *   InhaCloudClient.resizePhoto(file, maxPx) -> Promise<Blob> (JPEG)
  */
 (function (root) {
@@ -205,6 +206,19 @@
       pushData: function (rec) {
         if (!me) return Promise.resolve();
         return sb.from("user_data").upsert({ user_id: me.id, data: rec.data, at: rec.at, updated_at: new Date().toISOString() }).then(check);
+      },
+      deleteAccount: function () {
+        if (!me) return err("Sign in first.");
+        var folder = me.id;
+        // Photo files first (the database cannot delete storage files), then everything else.
+        return sb.storage.from(BUCKET).list(folder, { limit: 1000 }).then(check).then(function (files) {
+          var paths = (files || []).map(function (f) { return folder + "/" + f.name; });
+          return paths.length ? sb.storage.from(BUCKET).remove(paths).then(check) : null;
+        }).then(function () {
+          return sb.rpc("delete_my_account").then(check);
+        }).then(function () {
+          return sb.auth.signOut({ scope: "local" });
+        }).then(function () { me = null; emit(); });
       }
     };
     return client;
@@ -322,7 +336,17 @@
         put(d); return later();
       },
       pullData: function () { var d = db(); return later(d.user ? d.userData[d.user.id] || null : null); },
-      pushData: function (rec) { var d = db(); if (!d.user) return later(); d.userData[d.user.id] = { data: rec.data, at: rec.at }; put(d); return later(); }
+      pushData: function (rec) { var d = db(); if (!d.user) return later(); d.userData[d.user.id] = { data: rec.data, at: rec.at }; put(d); return later(); },
+      deleteAccount: function () {
+        var d = db(); if (!d.user) return err("Sign in first.");
+        var id = d.user.id;
+        var gone = d.posts.filter(function (p) { return p.user_id === id; }).map(function (p) { return p.id; });
+        d.posts = d.posts.filter(function (p) { return p.user_id !== id; });
+        d.replies = d.replies.filter(function (r) { return r.user_id !== id && gone.indexOf(r.post_id) < 0; });
+        d.reports = d.reports.filter(function (r) { return r.user_id !== id && gone.indexOf(r.post_id) < 0; });
+        delete d.profiles[id]; delete d.userData[id];
+        d.user = null; put(d); emit(); return later();
+      }
     };
     return client;
   }
