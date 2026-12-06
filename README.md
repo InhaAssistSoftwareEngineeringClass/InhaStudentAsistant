@@ -48,7 +48,7 @@ The app has three tabs at the bottom (each has its own address: `#campus`, `#cou
   times and rooms, pins the classroom on the map, opens the room, and adds the course to *My classes*
   in one tap. Portal room codes work everywhere: `M-224` (M Building = Center for Continuing
   Education), `6-326`, `9-203`, `5E116A`, `60주년-808`. A **Courses** panel lists every course by
-  major and year. Times assume period 1 starts at 9:00 and periods are 30 minutes (to confirm).
+  major and year. Times follow Inha's periods: period 1 starts at 9:00, each period is 30 minutes.
 - **Campus map** with English labels for all 24 places (satellite view, no API key).
 - **Floor directory** with a room filter (S2).
 - **Walk there**: the route is drawn **inside InhaAssist** from your location or from any other

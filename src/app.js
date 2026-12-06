@@ -621,7 +621,7 @@
     add.hidden = t.online;
     add.onclick = function () { addCourseToClasses(c); };
     updateAddButton(c);
-    $("course-note").textContent = t.online ? "" : "Times assume period 1 starts at 9:00 and each period is 30 minutes.";
+    $("course-note").textContent = t.online ? "" : "Period 1 starts at 9:00; each period is 30 minutes.";
     $("course-card").hidden = false;
     scrollToEl($("course-card"));
   }
