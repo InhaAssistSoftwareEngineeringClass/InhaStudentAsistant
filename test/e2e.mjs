@@ -2,12 +2,29 @@
 // Run: npm run e2e   (needs `npm i -D playwright` and `npx playwright install chromium`)
 // Writes screenshots to docs/evidence/ and prints PASS/FAIL per acceptance criterion.
 import { chromium } from "playwright";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
+import http from "node:http";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const url = pathToFileURL(path.join(root, "index.html")).href;
+// Served from a small local server, the way the README runs it. (Opened from a file,
+// headless Chromium sometimes loses saved data on reload, which made the checks flaky.)
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
+  ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg",
+  ".woff2": "font/woff2", ".ics": "text/calendar" };
+const server = http.createServer((req, res) => {
+  const rel = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  const file = path.join(root, rel === "/" ? "index.html" : rel);
+  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-store" });
+  fs.createReadStream(file).pipe(res);
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const host = "http://127.0.0.1:" + server.address().port;
+const url = host + "/index.html";
+// Offline: block everything except the local server (CDN, map tiles, weather, board).
+const external = (u) => /^https?:\/\//.test(u) && !u.startsWith(host);
 const out = path.join(root, "docs", "evidence");
 fs.mkdirSync(out, { recursive: true });
 
@@ -15,15 +32,27 @@ const offline = process.argv.includes("--offline"); // block CDN + tiles to test
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 // Phone near the Inha main gate, so "Show my location" has a position to use.
 const page = await browser.newPage({
-  viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+  serviceWorkers: "block", viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   geolocation: { latitude: 37.4479, longitude: 126.6536 }, permissions: ["geolocation"]
 });
-if (offline) await page.route(/^https?:\/\//, (r) => r.abort());
+if (offline) await page.route((u) => external(u.href), (r) => r.abort());
+page.on("pageerror", (e) => console.log("PAGE ERROR:", e.message));
 // Tests never write to the team's real board: the main page runs the board in demo mode
 // (the "Board (connected)" check uses a fake board on its own page).
 await page.addInitScript(() => {
   let b; Object.defineProperty(window, "INHA_BOARD", { configurable: true, get: () => b, set: (v) => { v.url = ""; b = v; } });
 });
+// The welcome tour shows on a first visit; test pages skip it (one check below tests the tour itself).
+const skipTour = () => { try { localStorage.setItem("inhaassist.toured", "true"); } catch (e) {} };
+await page.addInitScript(skipTour);
+// A fresh phone for checks that need their own saved data.
+async function freshPage(opts) {
+  const p = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  if (!(opts && opts.tour)) await p.addInitScript(skipTour);
+  await p.addInitScript(() => { let b; Object.defineProperty(window, "INHA_BOARD", { configurable: true, get: () => b, set: (v) => { v.url = ""; b = v; } }); });
+  if (offline) await p.route((u) => external(u.href), (r) => r.abort());
+  return p;
+}
 
 let failures = 0;
 async function check(name, fn) {
@@ -620,8 +649,9 @@ await check("Share timetable: link opens on another phone; compare free time wit
   await page.click("[data-testid=share-btn]");
   const link = await page.inputValue("[data-testid=share-link]");
   if (!/#t=[A-Za-z0-9_-]{20,}$/.test(link)) throw new Error("link: " + link);
-  const p2 = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  if (offline) await p2.route(/^https?:\/\//, (r) => r.abort());
+  const p2 = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+  await p2.addInitScript(skipTour);
+  if (offline) await p2.route((u) => external(u.href), (r) => r.abort());
   await p2.goto(url);
   await p2.evaluate(() => { localStorage.clear(); localStorage.setItem("inhaassist.classes", JSON.stringify([
     { id: 1, name: "Marketing", day: 3, start: "09:00", end: "12:00", place: "Library" }])); });
@@ -707,8 +737,9 @@ await check("Weather in the header: temperature and 'Rain at …: take an umbrel
   prob[rainAt] = 80; code[rainAt] = 61;
   const body = JSON.stringify({ utc_offset_seconds: 32400, current: { temperature_2m: 7.6, weather_code: 3, precipitation: 0, is_day: 1 },
     hourly: { time, temperature_2m: temp, precipitation_probability: prob, precipitation: mm, weather_code: code } });
-  const p3 = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  if (offline) await p3.route(/^https?:\/\//, (r) => r.abort());
+  const p3 = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+  await p3.addInitScript(skipTour);
+  if (offline) await p3.route((u) => external(u.href), (r) => r.abort());
   await p3.route(/^https:\/\/api\.open-meteo\.com\//, (r) => r.fulfill({ contentType: "application/json", body }));
   await p3.goto(url);
   await p3.waitForSelector("[data-testid=wx]", { state: "visible", timeout: 5000 });
@@ -724,14 +755,145 @@ await check("Weather in the header: temperature and 'Rain at …: take an umbrel
   await p3.close();
 });
 
+await check("Welcome tour: three screens on the first visit, not again, and not when opening a friend's link", async () => {
+  const p = await freshPage({ tour: true });
+  await p.goto(url);
+  await p.waitForSelector("[data-testid=tour]", { state: "visible" });
+  expectEq(await p.textContent("#tour-title"), "Find any place on campus", "step 1");
+  await p.click("[data-testid=tour-next]");
+  expectEq(await p.textContent("#tour-title"), "Find the room inside", "step 2");
+  if (!(await p.$("#tour-art .tour-map svg polyline"))) throw new Error("no route in the tour map");
+  await p.click("[data-testid=tour-next]");
+  expectEq(await p.textContent("#tour-title"), "Your week in one place", "step 3");
+  expectEq(await p.textContent("[data-testid=tour-next]"), "Start", "last button");
+  await p.screenshot({ path: path.join(out, "f19-tour.png") });
+  await p.click("[data-testid=tour-next]");
+  expectEq(await p.isHidden("[data-testid=tour]"), true, "closed");
+  await p.reload();
+  await p.waitForTimeout(300);
+  expectEq(await p.isHidden("[data-testid=tour]"), true, "not shown again");
+  const q = await freshPage({ tour: true });
+  await q.goto(url + "#meet=B6/326");
+  await q.waitForTimeout(400);
+  expectEq(await q.isHidden("[data-testid=tour]"), true, "no tour over a friend's link");
+  await p.close(); await q.close();
+});
+
+await check("Meet me here: the link opens room 326 with the way inside on a friend's phone", async () => {
+  await search("6-326");
+  await page.waitForSelector("[data-testid=indoor]", { state: "visible" });
+  await page.click("[data-testid=meet-btn]");
+  const m = await page.evaluate(() => window.__inhaMeet);
+  if (!/#meet=B6\/326$/.test(m.url)) throw new Error("link: " + m.url);
+  expectEq(m.text, "Meet me at room 326, Building #6 (6호관).", "message");
+  expectEq(await page.isVisible("[data-testid=meet-panel]"), true, "link shown to copy");
+  const f = await freshPage();
+  await f.goto(m.url);
+  await f.waitForSelector("[data-testid=indoor]", { state: "visible" });
+  if (!/^Your friend is waiting at room 326, Building #6/.test(await f.textContent("#message"))) throw new Error("friend message");
+  expectEq(await f.textContent("[data-testid=indoor-title]"), "Room 326", "room opened");
+  await f.close();
+});
+
+await check("Door sign: printable poster with a QR link that opens the building", async () => {
+  await search("7호관");
+  await page.click("[data-testid=sign-btn]");
+  await page.waitForSelector("[data-testid=poster]", { state: "visible" });
+  expectEq(await page.textContent("#poster-name"), "Student Center", "poster title");
+  expectEq(await page.textContent("#poster-sign"), "7", "sign");
+  const link = await page.evaluate(() => window.__inhaPoster);
+  if (!/#b=B7$/.test(link)) throw new Error("poster link: " + link);
+  expectEq(await page.isVisible("[data-testid=poster-warn]"), true, "warns that a local copy is not for printing");
+  await page.screenshot({ path: path.join(out, "f20-door-sign.png") });
+  await page.click("[data-testid=poster-close]");
+  expectEq(await page.isHidden("[data-testid=poster]"), true, "closed");
+  const f = await freshPage();
+  await f.goto(link);
+  await f.waitForSelector("[data-testid=building-card]", { state: "visible" });
+  expectEq(await f.textContent("[data-testid=building-name]"), "Student Center", "scanning opens the building");
+  await f.close();
+});
+
+await check("Schedule extras: class in progress, deadlines, attendance and GPA", async () => {
+  const f = await freshPage();
+  await f.goto(url);
+  await f.evaluate(() => {
+    const d = new Date(), pad = (n) => (n < 10 ? "0" : "") + n;
+    const s = new Date(d.getTime() - 20 * 60e3), e = new Date(d.getTime() + 40 * 60e3);
+    const sameDay = s.getDate() === d.getDate() && e.getDate() === d.getDate();
+    localStorage.setItem("inhaassist.classes", JSON.stringify([
+      { id: 1, name: "Software Programming", day: d.getDay(), start: sameDay ? pad(s.getHours()) + ":" + pad(s.getMinutes()) : "00:00",
+        end: sameDay ? pad(e.getHours()) + ":" + pad(e.getMinutes()) : "23:59", place: "6-326" },
+      { id: 2, name: "Software Programming", day: (d.getDay() + 2) % 7, start: "12:00", end: "13:15", place: "6-326" }]));
+  });
+  await f.reload();
+  const hdr = await f.textContent("[data-testid=hdr-next]");
+  if (!/Now in class, until \d\d:\d\d/.test(hdr)) throw new Error("header: " + hdr);
+  await f.click("[data-testid=tabbtn-schedule]");
+  // Deadlines
+  await f.fill("[data-testid=dl-title]", "Report 2");
+  const due = await f.evaluate(() => { const t = new Date(Date.now() + 3 * 86400e3), p = (n) => (n < 10 ? "0" : "") + n; return t.getFullYear() + "-" + p(t.getMonth() + 1) + "-" + p(t.getDate()); });
+  await f.fill("[data-testid=dl-date]", due);
+  await f.selectOption("[data-testid=dl-course]", "Software Programming");
+  await f.click("[data-testid=dl-add]");
+  const item = f.locator("[data-testid=dl-list] li.dl").first();
+  if (!/Report 2/.test(await item.textContent()) || !/in \d+ days?/.test(await item.locator(".dl-when").textContent())) throw new Error("deadline row");
+  await item.locator(".dl-done").check();
+  expectEq(await f.locator("[data-testid=dl-list] li.dl.done").count(), 1, "marked done");
+  // Attendance: 2 meetings a week x 16 weeks = 32, so 8 absences allowed
+  const row = () => f.locator("[data-testid=att-list] li.att").first();
+  expectEq(await row().getAttribute("data-course"), "Software Programming", "grouped by course");
+  for (let i = 0; i < 7; i++) await row().locator("button[aria-label^='Add an absence']").click();
+  if (!/Missed 7 of 32.*1 more absence allowed/.test(await row().locator(".att-status").textContent())) throw new Error("attendance warn");
+  await row().locator("button[aria-label^='Add an absence']").click();
+  await row().locator("button[aria-label^='Add an absence']").click();
+  if (!/Over the limit/.test(await row().locator(".att-status").textContent())) throw new Error("attendance over");
+  // GPA
+  await f.click("#gpa summary");
+  await f.click("[data-testid=gpa-fill]");
+  await f.locator("[data-testid=gpa-rows] li").nth(0).locator("select").nth(1).selectOption("A+");
+  await f.click("[data-testid=gpa-add]");
+  await f.locator("[data-testid=gpa-rows] li").nth(1).locator("input").fill("Career Design 1");
+  await f.locator("[data-testid=gpa-rows] li").nth(1).locator("select").nth(0).selectOption("2");
+  await f.locator("[data-testid=gpa-rows] li").nth(1).locator("select").nth(1).selectOption("B+");
+  expectEq(await f.textContent("[data-testid=gpa-result]"), "This semester: 4.10 (5 credits).", "GPA");
+  await f.fill("[data-testid=gpa-prev-credits]", "30");
+  await f.fill("[data-testid=gpa-prev-gpa]", "3.6");
+  expectEq(await f.textContent("[data-testid=gpa-result]"), "This semester: 4.10 (5 credits). Overall: 3.67 (35 credits).", "overall");
+  await f.screenshot({ path: path.join(out, "f21-schedule-extras.png"), fullPage: true });
+  await f.close();
+});
+
+await check("Display: dark colours and larger text are saved on the phone", async () => {
+  const f = await freshPage();
+  await f.goto(url);
+  await f.click("[data-testid=settings-btn]");
+  await f.click("[data-testid=theme-seg] [data-theme=dark]");
+  await f.click("[data-testid=text-seg] [data-text=large]");
+  expectEq(await f.getAttribute("html", "data-theme"), "dark", "dark on");
+  expectEq(await f.getAttribute("html", "data-text"), "large", "large text on");
+  await f.reload();
+  expectEq(await f.getAttribute("html", "data-theme"), "dark", "kept after reload");
+  const bg = await f.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expectEq(bg, "rgb(12, 21, 36)", "dark page colour");
+  const fs = await f.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+  expectEq(fs, "18px", "larger text");
+  await f.screenshot({ path: path.join(out, "f22-dark.png") });
+  await f.click("[data-testid=settings-btn]");
+  await f.click("[data-testid=theme-seg] [data-theme=light]");
+  expectEq(await f.getAttribute("html", "data-theme"), "light", "back to light");
+  await f.close();
+});
+
 await check("Board (connected): loads posts from the sheet, posts and reports through it", async () => {
   const fake = { posts: [{ id: "a1", time: new Date().toISOString(), category: "question", title: "Where is the International Center?", body: "Which building and floor?", contact: "", name: "Mina" }], reports: [] };
-  const p2 = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const p2 = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+  await p2.addInitScript(skipTour);
   await p2.addInitScript(() => {
     let b; Object.defineProperty(window, "INHA_BOARD", { configurable: true, get: () => b,
       set: (v) => { v.url = "https://script.google.com/macros/s/TEST/exec"; b = v; } });
   });
-  if (offline) await p2.route(/^https?:\/\//, (r) => r.abort());
+  if (offline) await p2.route((u) => external(u.href), (r) => r.abort());
   await p2.route(/^https:\/\/script\.google\.com\//, async (r) => {
     const req = r.request();
     if (req.method() === "GET") return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, posts: fake.posts }) });
@@ -771,5 +933,6 @@ await check("Mobile: no horizontal scroll at 390px width (every tab)", async () 
 });
 
 await browser.close();
+server.close();
 console.log(failures ? `\n${failures} check(s) FAILED` : "\nAll checks passed");
 process.exit(failures ? 1 : 0);

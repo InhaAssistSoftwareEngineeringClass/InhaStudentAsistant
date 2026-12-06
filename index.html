@@ -4,6 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>InhaAssist</title>
+  <script>
+    // Theme and text size before the page draws, so it never flashes the wrong colours.
+    (function () {
+      try {
+        var t = JSON.parse(localStorage.getItem("inhaassist.theme") || '"auto"');
+        var dark = t === "dark" || (t === "auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+        if (JSON.parse(localStorage.getItem("inhaassist.textSize") || '"normal"') === "large") document.documentElement.setAttribute("data-text", "large");
+      } catch (e) {}
+    })();
+  </script>
   <meta name="theme-color" content="#0B2A5B">
   <meta name="description" content="Find Inha University buildings and rooms in English">
   <link rel="manifest" href="manifest.webmanifest">
@@ -13,7 +24,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="InhaAssist">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-  <link rel="stylesheet" href="styles.css?v=15" id="app-css">
+  <link rel="stylesheet" href="styles.css?v=16" id="app-css">
 </head>
 <body>
   <header class="top">
@@ -36,6 +47,9 @@
           <svg class="wx-icon" id="wx-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"></svg>
           <span class="wx-temp" id="wx-temp"></span>
         </div>
+        <button type="button" class="hdr-btn" id="settings-btn" aria-label="Display settings" aria-haspopup="dialog" data-testid="settings-btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        </button>
       </div>
       <p class="wx-tip" id="wx-tip" data-testid="wx-tip" hidden></p>
       <button type="button" id="hdr-next" class="hdr-next" data-testid="hdr-next" hidden>
@@ -91,7 +105,20 @@
         </div>
         <p id="building-houses" class="houses" data-testid="building-houses"></p>
         <p class="note" id="coord-note"></p>
-        <button id="view-directory" type="button" data-testid="view-directory">View Directory</button>
+        <div class="card-actions">
+          <button id="view-directory" type="button" data-testid="view-directory">View Directory</button>
+          <button id="meet-btn" type="button" class="secondary" data-testid="meet-btn">Meet me here</button>
+          <button id="sign-btn" type="button" class="secondary" data-testid="sign-btn">Door sign (QR)</button>
+        </div>
+        <div id="meet-panel" class="meet-panel" data-testid="meet-panel" hidden>
+          <p id="meet-text" class="meet-text"></p>
+          <div class="route-row">
+            <label for="meet-link" class="sr-only">Link for your friend</label>
+            <input id="meet-link" readonly data-testid="meet-link">
+            <button type="button" class="secondary" id="meet-copy" data-testid="meet-copy">Copy</button>
+          </div>
+          <p class="note-small">Your friend opens the link and sees this place with the walking route (and the way inside for a room).</p>
+        </div>
 
         <!-- Find a room inside: floor maps from the escape-plan signs -->
         <div id="inside" class="inside" data-testid="inside" hidden>
@@ -154,8 +181,10 @@
           <button type="button" class="secondary" id="indoor-zoom-out" aria-label="Zoom out" data-testid="indoor-zoom-out">−</button>
           <button type="button" class="secondary" id="indoor-zoom-in" aria-label="Zoom in" data-testid="indoor-zoom-in">+</button>
           <button type="button" class="secondary" id="indoor-fit" data-testid="indoor-fit">Whole floor</button>
+          <button type="button" class="secondary" id="indoor-share" data-testid="indoor-share">Send to a friend</button>
           <span class="indoor-legend"><i class="lg-start"></i>Start <i class="lg-room"></i>Room <i class="lg-exit"></i>Other stairs</span>
         </div>
+        <p id="indoor-share-msg" class="note-small share-msg" role="status" data-testid="indoor-share-msg" hidden></p>
         <ol id="indoor-steps" class="route-steps indoor-steps" data-testid="indoor-steps"></ol>
         <p class="note-small" id="indoor-credit" data-testid="indoor-credit"></p>
       </section>
@@ -348,6 +377,48 @@
       </section>
 
       <!-- Free time with friends -->
+      <!-- Assignments and exams -->
+      <section id="deadlines" class="card deadlines" data-testid="deadlines">
+        <div class="card-head">
+          <div>
+            <h2>Assignments &amp; exams</h2>
+            <p class="sub">Due dates with a countdown. Reminders a day and an hour before, when class reminders are on.</p>
+          </div>
+        </div>
+        <ul id="dl-list" class="dl-list" data-testid="dl-list"></ul>
+        <p id="dl-empty" class="empty" data-testid="dl-empty">Nothing due. Add your next assignment or exam.</p>
+        <form id="dl-form" class="dl-form" autocomplete="off" data-testid="dl-form">
+          <label class="wide">What <input id="dl-title" maxlength="60" required placeholder="e.g. Report 2, Midterm exam" data-testid="dl-title"></label>
+          <label>Type
+            <select id="dl-kind" data-testid="dl-kind"><option value="assignment">Assignment</option><option value="exam">Exam</option></select>
+          </label>
+          <label>Course
+            <select id="dl-course" data-testid="dl-course"><option value="">Other</option></select>
+          </label>
+          <label>Date <input id="dl-date" type="date" required data-testid="dl-date"></label>
+          <label>Time <input id="dl-time" type="time" required value="23:59" data-testid="dl-time"></label>
+          <p id="dl-error" class="message error wide" hidden></p>
+          <button type="submit" class="wide" data-testid="dl-add">Add</button>
+        </form>
+      </section>
+
+      <!-- Attendance: the 1/4 rule -->
+      <section id="attendance" class="card attendance" data-testid="attendance">
+        <div class="card-head">
+          <div>
+            <h2>Attendance</h2>
+            <p class="sub">Missing more than 1/4 of a course's classes usually means an F. Count your absences here.</p>
+          </div>
+        </div>
+        <ul id="att-list" class="att-list" data-testid="att-list"></ul>
+        <p id="att-empty" class="empty" data-testid="att-empty">Add your classes to track absences.</p>
+        <div class="route-row att-weeks">
+          <label for="att-weeks" class="route-label">Weeks in the semester</label>
+          <select id="att-weeks" data-testid="att-weeks"><option>14</option><option>15</option><option selected>16</option></select>
+        </div>
+        <p class="note-small">Rules differ by course (late arrivals, excused absences): check your syllabus.</p>
+      </section>
+
       <section id="friends" class="card friends" data-testid="friends">
         <h2>Free time with friends</h2>
         <p class="sub">When are you both free to meet? Ask a friend to tap “Share my timetable” and send you the link.</p>
@@ -366,6 +437,24 @@
       </section>
 
       <!-- Add a class -->
+      <!-- GPA calculator on the 4.5 scale -->
+      <details id="gpa" class="card gpa" data-testid="gpa">
+        <summary><h2>GPA calculator</h2><span class="sub">Inha's 4.5 scale: A+ 4.5, A0 4.0, B+ 3.5 … F 0</span></summary>
+        <div class="gpa-head" aria-hidden="true"><span>Course</span><span>Credits</span><span>Grade</span><span></span></div>
+        <ul id="gpa-rows" class="gpa-rows" data-testid="gpa-rows"></ul>
+        <div class="gpa-tools">
+          <button type="button" class="secondary" id="gpa-add" data-testid="gpa-add">Add a course</button>
+          <button type="button" class="secondary" id="gpa-fill" data-testid="gpa-fill">Use my classes</button>
+        </div>
+        <div class="gpa-prev">
+          <span>Earlier semesters (optional)</span>
+          <label>Credits <input id="gpa-prev-credits" type="number" min="0" max="200" inputmode="numeric" data-testid="gpa-prev-credits"></label>
+          <label>GPA <input id="gpa-prev-gpa" type="number" min="0" max="4.5" step="0.01" inputmode="decimal" data-testid="gpa-prev-gpa"></label>
+        </div>
+        <p id="gpa-result" class="gpa-result" role="status" aria-live="polite" data-testid="gpa-result"></p>
+        <p class="note-small">P courses count for credits, not for the GPA. Saved only on this phone.</p>
+      </details>
+
       <details id="classes-panel" class="card classes" data-testid="classes-panel" open>
         <summary><h2>Add a class</h2><span class="sub">Pick a course to fill in the times and room</span></summary>
         <form id="class-form" class="class-form" autocomplete="off" data-testid="class-form">
@@ -446,6 +535,69 @@
       <p id="bd-empty" class="empty" data-testid="bd-empty" hidden>No posts here yet.</p>
     </section>
 
+    <!-- Printable door sign with a QR code that opens the building in InhaAssist -->
+    <div id="poster" class="poster" role="dialog" aria-modal="true" aria-labelledby="poster-name" data-testid="poster" hidden>
+      <div class="poster-sheet" id="poster-sheet">
+        <div class="poster-top">
+          <span class="sign poster-sign" id="poster-sign" aria-hidden="true"></span>
+          <div>
+            <h2 id="poster-name"></h2>
+            <p id="poster-ko"></p>
+          </div>
+        </div>
+        <div class="poster-qr" id="poster-qr" data-testid="poster-qr"></div>
+        <p class="poster-cta">Scan for rooms, floor maps and the way to your classroom</p>
+        <p class="poster-floors" id="poster-floors"></p>
+        <p class="poster-url" id="poster-url" data-testid="poster-url"></p>
+        <p class="poster-foot">InhaAssist, a student project (ISE4133). Not an official Inha University sign.</p>
+      </div>
+      <p class="poster-warn" id="poster-warn" data-testid="poster-warn" hidden></p>
+      <div class="poster-actions">
+        <button type="button" id="poster-print" data-testid="poster-print">Print</button>
+        <button type="button" class="secondary" id="poster-close" data-testid="poster-close">Close</button>
+      </div>
+    </div>
+
+    <!-- Display settings -->
+    <div id="settings" class="sheet-wrap" role="dialog" aria-modal="true" aria-labelledby="settings-title" data-testid="settings" hidden>
+      <div class="sheet">
+        <div class="card-head">
+          <h2 id="settings-title">Display</h2>
+          <button type="button" class="close" id="settings-close" aria-label="Close display settings">✕</button>
+        </div>
+        <fieldset class="seg-set">
+          <legend>Colours</legend>
+          <div class="seg" role="group" aria-label="Colours" data-testid="theme-seg">
+            <button type="button" data-theme="auto">Like my phone</button>
+            <button type="button" data-theme="light">Light</button>
+            <button type="button" data-theme="dark">Dark</button>
+          </div>
+        </fieldset>
+        <fieldset class="seg-set">
+          <legend>Text size</legend>
+          <div class="seg" role="group" aria-label="Text size" data-testid="text-seg">
+            <button type="button" data-text="normal">Normal</button>
+            <button type="button" data-text="large">Large</button>
+          </div>
+        </fieldset>
+        <button type="button" class="secondary wide-btn" id="tour-again" data-testid="tour-again">Show the welcome tour again</button>
+      </div>
+    </div>
+
+    <!-- First-time tour -->
+    <div id="tour" class="sheet-wrap tour-wrap" role="dialog" aria-modal="true" aria-labelledby="tour-title" data-testid="tour" hidden>
+      <div class="sheet tour">
+        <div class="tour-art" id="tour-art" aria-hidden="true"></div>
+        <h2 id="tour-title"></h2>
+        <p id="tour-text" class="tour-text"></p>
+        <div class="tour-dots" id="tour-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="tour-actions">
+          <button type="button" class="secondary" id="tour-skip" data-testid="tour-skip">Skip</button>
+          <button type="button" id="tour-next" data-testid="tour-next">Next</button>
+        </div>
+      </div>
+    </div>
+
     <footer class="foot">
       A student project for ISE4133 by Team 10, not an official Inha University app.
       Building positions were checked on campus by the team; some room lists are sample data.
@@ -501,22 +653,23 @@
 
   <!-- Leaflet from CDN; app.js falls back to a simple offline map if it fails to load. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script src="data/buildings.js?v=15"></script>
-  <script src="data/paths.js?v=15"></script>
-  <script src="src/route.js?v=15"></script>
-  <script src="src/search.js?v=15"></script>
-  <script src="data/courses.js?v=15"></script>
-  <script src="src/courses.js?v=15"></script>
-  <script src="src/reminders.js?v=15"></script>
-  <script src="src/nav.js?v=15"></script>
-  <script src="src/timetable.js?v=15"></script>
-  <script src="data/indoor.js?v=15"></script>
-  <script src="src/indoor.js?v=15"></script>
-  <script src="src/voice.js?v=15"></script>
-  <script src="src/weather.js?v=15"></script>
-  <script src="data/board-config.js?v=15"></script>
-  <script src="src/board.js?v=15"></script>
-  <script src="src/app.js?v=15"></script>
+  <script src="data/buildings.js?v=16"></script>
+  <script src="data/paths.js?v=16"></script>
+  <script src="src/route.js?v=16"></script>
+  <script src="src/search.js?v=16"></script>
+  <script src="data/courses.js?v=16"></script>
+  <script src="src/courses.js?v=16"></script>
+  <script src="src/reminders.js?v=16"></script>
+  <script src="src/nav.js?v=16"></script>
+  <script src="src/timetable.js?v=16"></script>
+  <script src="data/indoor.js?v=16"></script>
+  <script src="src/indoor.js?v=16"></script>
+  <script src="src/voice.js?v=16"></script>
+  <script src="src/weather.js?v=16"></script>
+  <script src="src/campuslife.js?v=16"></script>
+  <script src="data/board-config.js?v=16"></script>
+  <script src="src/board.js?v=16"></script>
+  <script src="src/app.js?v=16"></script>
   <script>
     // Install as an app / work offline. Service workers only run on http(s), not file://.
     if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {

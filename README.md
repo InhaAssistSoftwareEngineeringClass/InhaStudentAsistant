@@ -38,9 +38,9 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
 
 | Tab | What is on it |
 |---|---|
-| **Campus** | Search buildings and rooms, map, building card, floor directory, walking routes and live navigation, saved places |
+| **Campus** | Search buildings and rooms, map, building card, floor directory, walking routes and live navigation, saved places, "Meet me here" links, door signs with a QR code |
 | **Courses** | ISE and IBT courses and professors: search, course card, free classrooms, full list by major and year |
-| **Schedule** | Next class, class reminders, your week (list or grid), share your timetable, free time with friends, add a class |
+| **Schedule** | Next class, class reminders, assignments and exams, attendance, your week (list or grid), GPA calculator, share your timetable, free time with friends, add a class |
 | **Board** | Announcements from students: housing, questions, lost & found, events |
 
 - **Search** a building in English or Korean, by official name, map number, alias or wing code (2남, 5서).
@@ -130,6 +130,31 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
   set in Barlow / Barlow Condensed (stored in `assets/fonts`, SIL Open Font License). The
   logo is our own mark (a pin with an "i"), not the university's. The header shows **your
   next class**; one tap opens its room and the route inside.
+- **"Now in class" in the header**: during a class the header says "Now in class, until 13:15
+  (40 min left)" with the room, instead of the next class.
+- **Meet me here**: on a building card or a room's route inside, **Send to a friend** shares a
+  link such as `…/#meet=B6/326` with "Meet me at room 326, Building #6 (6호관)." The friend's
+  phone opens the building with the room and the route inside already drawn. A building link
+  (`#b=B6`) opens the building and its floors.
+- **Door signs with a QR code**: a printable A4 sign for each building (sign badge, English and
+  Korean name, the floors with rooms, a QR code). Scanning it opens that building in the app,
+  so the team can stick one at each entrance. Printing from a local copy warns that the QR
+  code would point to this computer and asks for the online version.
+- **Assignments and exams** (Schedule tab): add a title, assignment or exam, course and due
+  time; the list counts down ("in 3 days", "in 5 h", "Was due 2 h ago") and sends a reminder
+  one day and one hour before (with class reminders on). Tick one off when it is done.
+- **Attendance**: for each course in *My classes*, add or remove absences. With the usual
+  rule that missing more than a quarter of the meetings fails the course, the app shows how
+  many are left: "Missed 7 of 32 · 1 more absence allowed", then "Last one allowed" and
+  "Over the limit". Choose 14, 15 or 16 weeks for the semester.
+- **GPA calculator** (Inha's 4.5 scale: A+ 4.5, A0 4.0 … F 0; P counts for credits only):
+  fill in from *My classes* or add rows, then add your earlier credits and GPA to see the
+  overall GPA. Stored only on your phone.
+- **First-time tour**: three short screens on the first visit (find a room, walk inside,
+  your week); skipped when the app is opened from a friend's link. *Settings → Show the tour
+  again*.
+- **Dark mode and larger text** (gear button in the header): Auto (follows the phone), Light
+  or Dark, and Normal or Large text. Saved on the phone and applied before the page draws.
 
 ## Walkway data (OpenStreetMap)
 
@@ -158,10 +183,10 @@ Branch: `main`, folder `/ (root)` → Save**. After about a minute the app is at
 Requires Node.js 18+.
 
 ```bash
-npm test                     # 103 unit tests: search, courses, routes, inside directions, voice, weather, walking guidance, reminders, timetable, board, data
+npm test                     # 109 unit tests: search, courses, routes, inside directions, voice, weather, campus life (attendance, deadlines, GPA), walking guidance, reminders, timetable, board, data
 npm install                  # once, installs Playwright for the browser test
 npx playwright install chromium
-npm run e2e                  # acceptance criteria in a phone-sized browser, saves screenshots
+npm run e2e                  # acceptance criteria in a phone-sized browser (served from a local server), saves screenshots
 npm run e2e:offline          # same, with internet blocked (tests the fallback map)
 ```
 
@@ -192,6 +217,7 @@ without a position yet show "Map position not added yet" and no pin.
 | `src/nav.js` | Live walking guidance: position on the route, next turn, voice sentences |
 | `src/timetable.js` | Clashes, grid lanes, free time together, free classrooms, share links |
 | `src/voice.js`, `src/weather.js` | Voice search (spoken words to a search) and the weather tip from the forecast |
+| `src/campuslife.js` | Meet-me and building links, attendance limit, deadline countdowns and reminders, GPA (4.5 scale), class in progress |
 | `assets/logo.svg`, `icons/`, `assets/fonts/` | Our logo and app icons; Barlow fonts (OFL) |
 | `src/indoor.js`, `data/indoor.js`, `assets/floors/` | Directions inside: corridor routes on the floor photos, turn-by-turn steps; floor maps and room positions; the cropped sign photos |
 | `tools/indoor/` | How the floor maps are made: hand annotations per photo (`ann_*.py`), `build.py`, `grid.py` and `check.py` helpers |
