@@ -6,7 +6,7 @@
 //      tools/supabase-schema.sql decide who may read and write what.
 // Leave url empty to keep accounts off (the board then uses the Google Sheet, data/board-config.js).
 window.INHA_CLOUD = {
-  url: "",
-  key: "",
+  url: "https://iztestrkubyatrizlnyj.supabase.co",
+  key: "sb_publishable_zG5jrsRxTLNtlLoXb-yRNw_h5YGZRku",
   domains: ["inha.edu", "inha.ac.kr"]
 };

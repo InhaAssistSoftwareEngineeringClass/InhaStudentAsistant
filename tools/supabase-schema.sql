@@ -11,9 +11,12 @@
 --   team admins        (table public.admins) delete any post or reply
 
 -- ---------- Helpers ----------
+-- An Inha address that Google has confirmed (signed in with Google, not a typed email).
 create or replace function public.is_inha() returns boolean
 language sql stable as $$
   select coalesce(lower(auth.jwt() ->> 'email') ~ '@(inha\.edu|inha\.ac\.kr)$', false)
+     and coalesce(auth.jwt() -> 'app_metadata' ->> 'provider' = 'google'
+                  or (auth.jwt() -> 'app_metadata' -> 'providers') ? 'google', false)
 $$;
 
 create table if not exists public.admins (email text primary key);
@@ -139,6 +142,9 @@ drop policy if exists "user_data: only the owner" on public.user_data;
 create policy "user_data: only the owner" on public.user_data for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 
+-- Explicit, so the script also works when "Grant API access to new tables automatically" is off.
+grant usage on schema public to anon, authenticated;
+grant execute on function public.is_inha(), public.is_admin(), public.report_count(uuid) to anon, authenticated;
 grant select on public.profiles, public.posts, public.replies, public.board_posts, public.board_replies to anon, authenticated;
 grant insert, update on public.profiles to authenticated;
 grant insert, update, delete on public.posts to authenticated;

@@ -28,7 +28,15 @@ students would need a paid or separately configured mail service).
 4. Team admins (can delete any post or reply): in the SQL Editor run
    `insert into public.admins (email) values ('your.name@inha.edu');` for each member.
 
+5. **Authentication → Sign In / Providers → Email**: turn **off** (the app signs in with Google
+   only; the database also refuses Inha addresses that were not confirmed by Google).
+
 Free projects pause after a week with no use: open the app (or the dashboard) before a demo.
+
+**Team 10's project:** `inhaassist` in organization *ISE4133 Team 10* (Seoul),
+`https://iztestrkubyatrizlnyj.supabase.co`, owned through Tuymurod17's GitHub sign-in. The Google
+client is *InhaAssist web* in the Google Cloud project *My First Project* of the team Google
+account; the consent screen is *In production* with the privacy page `privacy.html`.
 
 ## 2. Google sign-in (10 min, with the team's Google account)
 
@@ -36,7 +44,9 @@ In the Google Cloud console (console.cloud.google.com):
 
 1. Create a project `InhaAssist`.
 2. **Google Auth Platform → Branding**: app name `InhaAssist`, support email = the team address,
-   **Authorized domains**: `supabase.co` and `github.io`.
+   home page `https://jiki007.github.io/InhaStudentAsistant/`, privacy policy
+   `https://jiki007.github.io/InhaStudentAsistant/privacy.html`, **Authorized domains**:
+   `jiki007.github.io` and `<project-ref>.supabase.co` (plain `supabase.co` is refused).
 3. **Audience**: User type **External**, then **Publish app** (status *In production*). Only the
    basic scopes (email, profile) are used, so Google does not need to review the app, and any
    Inha student can sign in.
@@ -44,7 +54,8 @@ In the Google Cloud console (console.cloud.google.com):
    - Authorized JavaScript origins: `https://jiki007.github.io` and `http://localhost:8000`
    - Authorized redirect URIs: `https://<project-ref>.supabase.co/auth/v1/callback`
      (copy it from Supabase → Authentication → Sign In / Providers → Google → *Callback URL*)
-5. Copy the **Client ID** and **Client secret**.
+5. Copy the **Client ID** and the **Client secret**. Google shows the secret only once; if it is
+   lost, open the client → ⓘ → **Add secret**.
 
 In Supabase:
 
@@ -73,7 +84,7 @@ The database checks every request, whatever the app sends (tested by `test/db/ru
 | Who | Can |
 |---|---|
 | Everyone | read posts, replies and the names on them |
-| Signed in with an Inha account (`@inha.edu`, `@inha.ac.kr`) | write their own profile; post and reply (after adding a name); upload photos into their own folder |
+| Signed in with Google with an Inha account (`@inha.edu`, `@inha.ac.kr`) | write their own profile; post and reply (after adding a name); upload photos into their own folder |
 | The author | edit or delete their own posts and replies, and their own photo files |
 | Any signed-in user | report a post once; 3 reports hide it |
 | Each user | read and write only their own synced data |
