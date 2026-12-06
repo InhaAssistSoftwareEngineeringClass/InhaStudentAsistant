@@ -2,7 +2,7 @@
 (function () {
   // Build number of index.html / styles.css / scripts. If a browser cache hands us an older
   // styles.css than this script, load the matching one (otherwise new screens show unstyled).
-  var BUILD = "13";
+  var BUILD = "14";
   (function cssGuard() {
     try {
       var have = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
@@ -41,8 +41,17 @@
   ] : null;
   // Short English label shown on the map, e.g. "2 · Building #2".
   function labelHtml(b) {
-    return (b.mapNo ? '<b class="no">' + b.mapNo + "</b>" : "") +
-      '<span class="nm">' + (b.mapNo ? " · " : "") + escapeHtml(b.shortEn || b.nameEn) + "</span>";
+    var code = b.sign || b.mapNo;
+    return (code ? '<b class="no">' + escapeHtml(String(code)) + "</b>" : "") +
+      '<span class="nm">' + escapeHtml(b.shortEn || b.nameEn) + "</span>";
+  }
+  // A building's sign badge (decorative: the name is always written next to it).
+  function signEl(b, extra) {
+    var s = document.createElement("span");
+    s.className = "sign" + (extra ? " " + extra : "");
+    s.setAttribute("aria-hidden", "true");
+    s.textContent = b.sign || b.mapNo || "";
+    return s;
   }
   // Set once the search UI exists; called when a building is tapped on the map.
   var onMapSelect = function () {};
@@ -91,7 +100,7 @@
       var labels = {};
       PLACED.forEach(function (b) {
         var dot = L.circleMarker([b.lat, b.lng], {
-          radius: 5, color: "#ffffff", weight: 2, fillColor: "#0b4ea2", fillOpacity: 1
+          radius: 5, color: "#ffffff", weight: 2, fillColor: "#0B2A5B", fillOpacity: 1
         }).addTo(m);
         dot.bindTooltip(labelHtml(b), {
           permanent: true, direction: "top", offset: [0, -4], className: "bldg-label", interactive: true
@@ -116,7 +125,7 @@
       }
       m.on("zoomend", toggleLabels); toggleLabels();
 
-      var NORMAL = { radius: 5, fillColor: "#0b4ea2" }, SELECTED = { radius: 9, fillColor: "#d92d20" };
+      var NORMAL = { radius: 5, fillColor: "#0B2A5B", color: "#ffffff", weight: 2 }, SELECTED = { radius: 9, fillColor: "#FFC629", color: "#0B2A5B", weight: 3 };
       var meMarker = null, accCircle = null;
       var routeLayers = [];
       return {
@@ -241,21 +250,24 @@
       // With many buildings, only the selected one gets a label so text does not overlap.
       if (!sel && PLACED.length > 8) {
         return '<circle data-building="' + b.id + '" cx="' + x(b.lng) + '" cy="' + y(b.lat) +
-          '" r="5" fill="#8a97a8" stroke="#fff" stroke-width="2"/>';
+          '" r="5" fill="#0B2A5B" stroke="#fff" stroke-width="2"/>';
       }
+      var code = escapeHtml(String(b.sign || "")), w = Math.max(20, 9 + code.length * 8);
       return '<g data-building="' + b.id + '"' + (sel ? ' data-selected="true"' : "") + ">" +
-        '<circle cx="' + x(b.lng) + '" cy="' + y(b.lat) + '" r="' + (sel ? 11 : 6) + '" fill="' +
-        (sel ? "#d92d20" : "#8a97a8") + '" stroke="#fff" stroke-width="2"/>' +
-        '<text x="' + x(b.lng) + '" y="' + (y(b.lat) - (sel ? 16 : 11)) + '" text-anchor="middle" font-size="' +
-        (sel ? 13 : 11) + '" font-weight="' + (sel ? 700 : 400) + '" fill="#1b2430">' +
+        (sel
+          ? '<rect x="' + (x(b.lng) - w / 2) + '" y="' + (y(b.lat) - 11) + '" width="' + w + '" height="22" rx="6" fill="#0B2A5B" stroke="#FFC629" stroke-width="2"/>' +
+            '<text x="' + x(b.lng) + '" y="' + (y(b.lat) + 5) + '" text-anchor="middle" font-size="14" font-weight="700" fill="#FFC629" font-family="Barlow Condensed, system-ui, sans-serif">' + code + "</text>"
+          : '<circle cx="' + x(b.lng) + '" cy="' + y(b.lat) + '" r="6" fill="#0B2A5B" stroke="#fff" stroke-width="2"/>') +
+        '<text x="' + x(b.lng) + '" y="' + (y(b.lat) - (sel ? 17 : 11)) + '" text-anchor="middle" font-size="' +
+        (sel ? 13 : 11) + '" font-weight="' + (sel ? 700 : 500) + '" fill="#13213A" paint-order="stroke" stroke="#EEF2F6" stroke-width="3">' +
         escapeHtml(b.nameEn) + "</text></g>";
     }).join("");
     var meSvg = fallbackMe ? '<circle data-me="on" cx="' + x(fallbackMe[1]).toFixed(1) + '" cy="' + y(fallbackMe[0]).toFixed(1) +
       '" r="8" fill="#1a73e8" stroke="#fff" stroke-width="3"/>' : "";
     el.innerHTML = '<svg class="fallback-map" viewBox="0 0 ' + W + " " + H +
       '" role="img" aria-label="Offline campus sketch">' +
-      '<rect width="' + W + '" height="' + H + '" fill="#e8edf2"/>' + routeSvg + dots + meSvg +
-      '<text x="8" y="' + (H - 8) + '" font-size="10" fill="#5b6676">Offline sketch — map tiles unavailable</text></svg>';
+      '<rect width="' + W + '" height="' + H + '" fill="#E4EAF1"/>' + routeSvg + dots + meSvg +
+      '<text x="8" y="' + (H - 8) + '" font-size="10" fill="#55627A">Offline sketch: map tiles unavailable</text></svg>';
   }
 
   // ---------- S1: search ----------
@@ -474,6 +486,8 @@
     map.pin(b);
     $("building-card").hidden = false;
     $("building-name").textContent = b.nameEn;
+    $("building-sign").textContent = b.sign || b.mapNo || "";
+    $("building-sign").setAttribute("data-len", String((b.sign || "").length));
     $("building-ko").textContent = b.nameKo;
     $("building-houses").textContent = b.houses || "";
     $("coord-note").textContent = {
@@ -745,7 +759,7 @@
       if (r && x.id === r.exit.id) return;
       var g = el("g", { "class": "ex ex-" + x.kind, "data-exit": x.id, role: "button", tabindex: "0" }, svg);
       el("title", {}, g).textContent = "Start from: " + x.label;
-      el("circle", { cx: x.at[0], cy: x.at[1], r: u * 1.6, fill: "#fff", stroke: x.kind === "sign" ? "#6b7280" : "#0b4ea2",
+      el("circle", { cx: x.at[0], cy: x.at[1], r: u * 1.6, fill: "#fff", stroke: x.kind === "sign" ? "#6b7280" : "#0B2A5B",
         "stroke-width": 2.5, "vector-effect": "non-scaling-stroke" }, g);
     });
     var steps = $("indoor-steps");
@@ -757,14 +771,14 @@
     var pts = r.points.map(function (p) { return p[0] + "," + p[1]; }).join(" ");
     var line = { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" };
     el("polyline", Object.assign({ points: pts, "class": "rt-casing", stroke: "#fff", "stroke-width": 9 }, line), svg);
-    el("polyline", Object.assign({ points: pts, "class": "rt-line", stroke: "#0b4ea2", "stroke-width": 5 }, line), svg);
+    el("polyline", Object.assign({ points: pts, "class": "rt-line", stroke: "#1F6FD1", "stroke-width": 5 }, line), svg);
     el("polyline", Object.assign({ points: pts, "class": "rt-flow", stroke: "#9cc3ff", "stroke-width": 2.5, "stroke-dasharray": "2 12" }, line), svg);
     el("line", Object.assign({ x1: r.door[0], y1: r.door[1], x2: r.target[0], y2: r.target[1], "class": "rt-last",
       stroke: "#d92d20", "stroke-width": 3, "stroke-dasharray": "5 5" }, line), svg);
     var dot = { stroke: "#fff", "stroke-width": 3, "vector-effect": "non-scaling-stroke" };
     // Start
     var s = el("g", { "class": "mk-start" }, svg);
-    el("circle", Object.assign({ cx: r.exit.at[0], cy: r.exit.at[1], r: u * 2.2, fill: "#0b4ea2" }, dot), s);
+    el("circle", Object.assign({ cx: r.exit.at[0], cy: r.exit.at[1], r: u * 2.2, fill: "#1F6FD1" }, dot), s);
     // Room: pulsing ring, pin, number
     var t = el("g", { "class": "mk-room" }, svg);
     el("circle", { cx: r.target[0], cy: r.target[1], r: u * 3.2, "class": "pulse", fill: "rgba(217,45,32,.18)", stroke: "#d92d20", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }, t);
@@ -1404,8 +1418,9 @@
 
   function chip(b) {
     var c = document.createElement("button");
-    c.type = "button"; c.className = "chip";
-    c.textContent = b.shortEn || b.nameEn;
+    c.type = "button"; c.className = "chip chip-bldg";
+    c.appendChild(signEl(b, "sign-xs"));
+    c.appendChild(document.createTextNode(b.shortEn || b.nameEn));
     c.setAttribute("data-id", b.id);
     c.addEventListener("click", function () { $("search-input").value = b.nameEn; selectBuilding(b); });
     return c;
@@ -1627,7 +1642,41 @@
   }
 
   // My week: classes grouped by day, Monday first, today marked.
+  // Header: the next class, one tap from the way there (room and floor map).
+  var RM = window.InhaReminders;
+  var DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var nextCls = null;
+  function updateNextClass() {
+    var btn = $("hdr-next");
+    if (!btn || !RM) return;
+    var now = new Date(), best = null;
+    classes.forEach(function (c) {
+      var d = RM.nextStart(c, now);
+      if (d && (!best || d < best.d)) best = { c: c, d: d };
+    });
+    nextCls = best && best.c;
+    if (!best) { btn.hidden = true; return; }
+    var mins = Math.round((best.d - now) / 60000);
+    var hhmm = (best.d.getHours() < 10 ? "0" : "") + best.d.getHours() + ":" + (best.d.getMinutes() < 10 ? "0" : "") + best.d.getMinutes();
+    var tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    var when = mins <= 60 ? "Next class in " + Math.max(1, mins) + " min"
+      : best.d.toDateString() === now.toDateString() ? "Next class today at " + hhmm
+      : best.d.toDateString() === tomorrow.toDateString() ? "Next class tomorrow at " + hhmm
+      : "Next class " + DAY_SHORT[best.d.getDay()] + " at " + hhmm;
+    var t = best.c.place ? placeTarget(best.c.place) : null;
+    $("nc-when").textContent = when;
+    $("nc-name").textContent = best.c.name;
+    $("nc-room").textContent = best.c.place || "";
+    $("nc-sign").textContent = t ? (t.building.sign || "") : "";
+    $("nc-sign").hidden = !t;
+    btn.setAttribute("aria-label", when + ": " + best.c.name + (best.c.place ? ", " + best.c.place + ". Show the way" : ""));
+    btn.hidden = false;
+  }
+  $("hdr-next").addEventListener("click", function () { if (nextCls) goToClass(nextCls); });
+  setInterval(updateNextClass, 60000);
+
   function renderClasses() {
+    updateNextClass();
     var ul = $("class-list");
     ul.innerHTML = "";
     var today = new Date().getDay(), lastDay = null;
@@ -1951,6 +2000,7 @@
     if (name === currentTab) return;
     var first = currentTab === null;
     currentTab = name;
+    document.body.setAttribute("data-tab", name);
     Object.keys(TAB_TAGS).forEach(function (k) {
       $("tab-" + k).hidden = k !== name;
       var b = $("tabbtn-" + k);
@@ -2313,8 +2363,11 @@
     list.forEach(function (b) {
       var li = document.createElement("li");
       var btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = b.nameEn + " · " + b.nameKo;
+      btn.type = "button"; btn.className = "choice-bldg";
+      btn.appendChild(signEl(b));
+      var nm = document.createElement("span"); nm.className = "t"; nm.textContent = b.nameEn;
+      var ko = document.createElement("span"); ko.className = "d"; ko.textContent = b.nameKo;
+      btn.appendChild(nm); btn.appendChild(ko);
       btn.addEventListener("click", function () { selectBuilding(b); });
       li.appendChild(btn);
       ul.appendChild(li);

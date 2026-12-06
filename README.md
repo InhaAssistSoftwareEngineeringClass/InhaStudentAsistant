@@ -115,6 +115,12 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
   with phone numbers or student IDs are refused. Connected since 2026-12-06 (sheet
   "InhaAssist board"); with the URL removed from `data/board-config.js` it falls back to demo mode.
 - **Install as an app / works offline** when opened from the online (https) version.
+- **Look: campus wayfinding signs.** Every place carries a sign badge with the code students
+  use for it (6 for 6호관, 60 for 60주년기념관, M for the M Building, P for parking), on the
+  map labels, search results, saved places and the building card. Navy and signal yellow,
+  set in Barlow / Barlow Condensed (stored in `assets/fonts`, SIL Open Font License). The
+  logo is our own mark (a pin with an "i"), not the university's. The header shows **your
+  next class**; one tap opens its room and the route inside.
 
 ## Walkway data (OpenStreetMap)
 
@@ -176,6 +182,7 @@ without a position yet show "Map position not added yet" and no pin.
 | `src/reminders.js` | Which class is due for a reminder; calendar (.ics) file |
 | `src/nav.js` | Live walking guidance: position on the route, next turn, voice sentences |
 | `src/timetable.js` | Clashes, grid lanes, free time together, free classrooms, share links |
+| `assets/logo.svg`, `icons/`, `assets/fonts/` | Our logo and app icons; Barlow fonts (OFL) |
 | `src/indoor.js`, `data/indoor.js`, `assets/floors/` | Directions inside: corridor routes on the floor photos, turn-by-turn steps; floor maps and room positions; the cropped sign photos |
 | `tools/indoor/` | How the floor maps are made: hand annotations per photo (`ann_*.py`), `build.py`, `grid.py` and `check.py` helpers |
 | `src/board.js`, `data/board-config.js` | Student board: post checks, filters; connection URL |

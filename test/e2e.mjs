@@ -439,6 +439,22 @@ await check("My classes: add a class, see it listed and as the next class", asyn
   await tab("schedule");
 });
 
+await check("Header: the next class shows on the other tabs and one tap opens its room", async () => {
+  await tab("courses");
+  expectEq(await page.isVisible("[data-testid=hdr-next]"), true, "header button on Courses");
+  // Which class is next depends on the time of day the test runs, so compare with the saved classes.
+  const txt = (await page.textContent("[data-testid=hdr-next]")).trim();
+  const name = await page.textContent("#nc-name");
+  const names = await page.evaluate(() => JSON.parse(localStorage.getItem("inhaassist.classes") || "[]").map((c) => c.name));
+  if (!/^Next class/.test(txt) || names.indexOf(name) < 0) throw new Error("header: " + txt);
+  await page.click("[data-testid=hdr-next]");
+  expectEq(await page.isVisible("[data-testid=tab-campus]"), true, "opens the Campus tab");
+  expectEq(await page.isVisible("[data-testid=building-card]"), true, "opens the class building");
+  if (!(await page.textContent("#building-sign")).trim()) throw new Error("no sign badge");
+  await tab("schedule");
+  expectEq(await page.isHidden("[data-testid=hdr-next]"), true, "hidden on Schedule (its own card is there)");
+});
+
 await check("My classes: an unknown room is refused with a clear message", async () => {
   await page.fill("#c-name", "Mystery");
   await page.fill("#c-place", "XYZ 999");
