@@ -2,7 +2,7 @@
 (function () {
   // Build number of index.html / styles.css / scripts. If a browser cache hands us an older
   // styles.css than this script, load the matching one (otherwise new screens show unstyled).
-  var BUILD = "22";
+  var BUILD = "23";
   (function cssGuard() {
     try {
       var have = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();

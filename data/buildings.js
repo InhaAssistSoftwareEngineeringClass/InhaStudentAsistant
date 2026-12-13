@@ -342,7 +342,7 @@
       "Colleges of Humanities, Natural Sciences, Arts & Sports, Nursing (wings 5동, 5서, 5남, 5북)",
       { lat: 37.450837, lng: 126.654203, coordStatus: "verified", coordSource: "Google Maps Plus Code FM23+8MP", verifiedOn: "2026-10-16",
         // Each wing numbers its rooms separately, so rooms keep the wing letter: "S116" = 5남 116
-        // (as on the faculty pages: "5S116"). South wing only: the College of Humanities' 1st-floor
+        // (as on the faculty pages: "5S135C"). South wing only: the College of Humanities' 1st-floor
         // board (2024) and the 3rd-floor escape-plan sign, photographed by the team on 2026-12-12.
         wingRooms: true,
         floorSource: "South wing (5남): 1st-floor board of the College of Humanities (2024) and the 3rd-floor escape-plan sign, photographed by the team (2026-12-12)",

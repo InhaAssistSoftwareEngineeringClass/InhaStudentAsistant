@@ -110,13 +110,15 @@ test("Professor offices: joined from data/professors.js; people without a course
   P.people.filter((p) => p.name !== "So Won Jeong").forEach((p) => assert.ok(teaching.has(p.name), p.name + " teaches"));
 });
 
-test("Office room codes open the right building: 6-708, 5S116 (Building 5 South), 60주년-1222; phone links", () => {
+test("Office room codes open the right building: 6-708, 6-321B, 5S135C (Building 5 South), 60주년-1222; phone links", () => {
   const S = require("../src/search.js");
   const B = require("../data/buildings.js");
   const BS = B.BUILDINGS || B;
   const t = (x) => { const r = S.parseScheduleLine(x, BS); return r && r.building.id + " " + r.room; };
   assert.equal(t("6-708"), "B6 708");
-  assert.equal(t("5S116"), "B5 S116");
+  assert.equal(t("6-321B"), "B6 321B");
+  const ms = require("../data/professors.js").people.find((p) => p.name === "MEHDI SHAMOHAMMADI");
+  assert.equal(ms.office, "6-321B");
   assert.equal(t("5S135C"), "B5 S135C");
   assert.equal(t("60주년-1222"), "B60 1222");
   assert.equal(S.floorFromRoom("1222"), 12);

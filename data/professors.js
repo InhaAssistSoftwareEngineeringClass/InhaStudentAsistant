@@ -22,8 +22,7 @@
       { name: "Hong Ji Mi", title: "Assistant Professor", major: "IBT", office: "9-618", tel: "032-860-9145", email: "jimihong84@inha.ac.kr" },
       { name: "KYUNG MI BAE", title: "Assistant Teaching Professor", major: "IBT", office: "60주년-1222", tel: "032-860-7727", email: "gracebae@inha.ac.kr" },
       { name: "Victoria Kim", title: "Professor", major: "IBT", office: "5S135C", tel: "032-860-9139", email: "victoria@inha.ac.kr" },
-      // The faculty page says 6-321B; the team confirmed his office is 5S116 (2026-12-13).
-      { name: "MEHDI SHAMOHAMMADI", title: "Assistant Teaching Professor", major: "IBT", office: "5S116", tel: "032-860-9140", email: "mehdi.sh@inha.ac.kr", lab: "Business Data Analytics" }
+      { name: "MEHDI SHAMOHAMMADI", title: "Assistant Teaching Professor", major: "IBT", office: "6-321B", tel: "032-860-9140", email: "mehdi.sh@inha.ac.kr", lab: "Business Data Analytics" }
     ]
   };
   if (typeof module !== "undefined" && module.exports) module.exports = PROFESSORS;
