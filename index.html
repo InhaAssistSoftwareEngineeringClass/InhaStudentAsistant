@@ -24,7 +24,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="InhaAssist">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
-  <link rel="stylesheet" href="styles.css?v=18" id="app-css">
+  <link rel="stylesheet" href="styles.css?v=19" id="app-css">
 </head>
 <body>
   <header class="top">
@@ -242,6 +242,65 @@
       <section id="course-results" class="card" data-testid="course-results" hidden>
         <ul id="course-result-list" class="course-list"></ul>
       </section>
+
+      <!-- Automatic timetable: days, hours, credits, passed courses -> timetables with no clashes -->
+      <details id="planner" class="card planner" data-testid="planner">
+        <summary><h2>Build my timetable</h2><span class="sub">Choose your days, hours and credits and get timetables with no clashes</span></summary>
+        <form id="pl-form" class="pl-form" novalidate>
+          <label class="pl-field">Major
+            <select id="pl-major" data-testid="pl-major">
+              <option value="ISE">Integrated System Engineering</option>
+              <option value="IBT">International Business &amp; Trade</option>
+            </select>
+          </label>
+          <div class="pl-two">
+            <label class="pl-field">Year
+              <select id="pl-year" data-testid="pl-year">
+                <option value="1">Year 1</option><option value="2">Year 2</option><option value="3">Year 3</option><option value="4">Year 4</option>
+              </select>
+            </label>
+            <div class="pl-field">Credits
+              <span class="pl-range">
+                <label for="pl-min" class="sr-only">Fewest credits</label>
+                <select id="pl-min" data-testid="pl-min"></select>
+                <span aria-hidden="true">to</span>
+                <label for="pl-max" class="sr-only">Most credits</label>
+                <select id="pl-max" data-testid="pl-max"></select>
+              </span>
+            </div>
+          </div>
+          <div class="pl-field" id="pl-days-label">Days I can come
+            <div class="year-chips" id="pl-days" role="group" aria-labelledby="pl-days-label" data-testid="pl-days">
+              <button type="button" class="chip on" data-day="1" aria-pressed="true">Mon</button>
+              <button type="button" class="chip on" data-day="2" aria-pressed="true">Tue</button>
+              <button type="button" class="chip on" data-day="3" aria-pressed="true">Wed</button>
+              <button type="button" class="chip on" data-day="4" aria-pressed="true">Thu</button>
+              <button type="button" class="chip on" data-day="5" aria-pressed="true">Fri</button>
+            </div>
+          </div>
+          <div class="pl-two">
+            <label class="pl-field">From
+              <input id="pl-from" type="time" value="09:00" step="1800" data-testid="pl-from">
+            </label>
+            <label class="pl-field">Until
+              <input id="pl-to" type="time" value="18:00" step="1800" data-testid="pl-to">
+            </label>
+          </div>
+          <details class="pl-taken" id="pl-taken-box" data-testid="pl-taken-box">
+            <summary>Courses I already passed <span id="pl-taken-count" class="pl-count"></span></summary>
+            <p class="note-small">Ticked courses are never suggested, in any section.</p>
+            <ul id="pl-taken" class="pl-taken-list" data-testid="pl-taken"></ul>
+          </details>
+          <label class="pl-check" id="pl-keep-row" hidden>
+            <input type="checkbox" id="pl-keep" checked data-testid="pl-keep">
+            <span>Keep the classes already in My classes <span class="sub" id="pl-keep-sub"></span></span>
+          </label>
+          <button type="submit" id="pl-go" data-testid="pl-go">Suggest timetables</button>
+        </form>
+        <p id="pl-msg" class="pl-msg" data-testid="pl-msg" role="status" hidden></p>
+        <ol id="pl-results" class="pl-results" data-testid="pl-results"></ol>
+        <p class="note-small">Uses the 2026 Fall ISE and IBT timetable. It does not know prerequisites or graduation rules, so check the plan with your advisor before registration.</p>
+      </details>
 
       <!-- Free classrooms (from the course timetable) -->
       <details id="free-rooms" class="card free-rooms" data-testid="free-rooms">
@@ -716,26 +775,27 @@
   <!-- Leaflet from CDN; app.js falls back to a simple offline map if it fails to load. -->
   <!-- integrity: the browser refuses the map library if the CDN ever serves different bytes (the app then shows its offline sketch) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous"></script>
-  <script src="data/buildings.js?v=18"></script>
-  <script src="data/paths.js?v=18"></script>
-  <script src="src/route.js?v=18"></script>
-  <script src="src/search.js?v=18"></script>
-  <script src="data/courses.js?v=18"></script>
-  <script src="src/courses.js?v=18"></script>
-  <script src="src/reminders.js?v=18"></script>
-  <script src="src/nav.js?v=18"></script>
-  <script src="src/timetable.js?v=18"></script>
-  <script src="data/indoor.js?v=18"></script>
-  <script src="src/indoor.js?v=18"></script>
-  <script src="src/voice.js?v=18"></script>
-  <script src="src/weather.js?v=18"></script>
-  <script src="src/campuslife.js?v=18"></script>
-  <script src="data/board-config.js?v=18"></script>
-  <script src="src/board.js?v=18"></script>
-  <script src="src/cloud.js?v=18"></script>
-  <script src="data/cloud-config.js?v=18"></script>
-  <script src="src/cloud-client.js?v=18"></script>
-  <script src="src/app.js?v=18"></script>
+  <script src="data/buildings.js?v=19"></script>
+  <script src="data/paths.js?v=19"></script>
+  <script src="src/route.js?v=19"></script>
+  <script src="src/search.js?v=19"></script>
+  <script src="data/courses.js?v=19"></script>
+  <script src="src/courses.js?v=19"></script>
+  <script src="src/reminders.js?v=19"></script>
+  <script src="src/nav.js?v=19"></script>
+  <script src="src/timetable.js?v=19"></script>
+  <script src="src/planner.js?v=19"></script>
+  <script src="data/indoor.js?v=19"></script>
+  <script src="src/indoor.js?v=19"></script>
+  <script src="src/voice.js?v=19"></script>
+  <script src="src/weather.js?v=19"></script>
+  <script src="src/campuslife.js?v=19"></script>
+  <script src="data/board-config.js?v=19"></script>
+  <script src="src/board.js?v=19"></script>
+  <script src="src/cloud.js?v=19"></script>
+  <script src="data/cloud-config.js?v=19"></script>
+  <script src="src/cloud-client.js?v=19"></script>
+  <script src="src/app.js?v=19"></script>
   <script>
     // Install as an app / work offline. Service workers only run on http(s), not file://.
     if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {

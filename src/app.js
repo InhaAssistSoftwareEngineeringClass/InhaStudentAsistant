@@ -2,7 +2,7 @@
 (function () {
   // Build number of index.html / styles.css / scripts. If a browser cache hands us an older
   // styles.css than this script, load the matching one (otherwise new screens show unstyled).
-  var BUILD = "18";
+  var BUILD = "19";
   (function cssGuard() {
     try {
       var have = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
@@ -975,11 +975,15 @@
     add.disabled = !!on;
   }
 
+  // Ids for My classes: time-based, and never the same twice even when many are added at once.
+  var lastClassId = 0;
+  function newClassId() { var t = Date.now(); lastClassId = t > lastClassId ? t : lastClassId + 1; return lastClassId; }
+
   function addCourseToClasses(c) {
     var added = 0;
     C.toClasses(c, CD).forEach(function (e) {
       var exists = classes.some(function (k) { return k.courseId === c.id && k.day === e.day && k.start === e.start; });
-      if (!exists) { e.id = Date.now() + added; classes.push(e); added++; }
+      if (!exists) { e.id = newClassId(); classes.push(e); added++; }
     });
     save("classes", classes);
     renderClasses();
@@ -1614,7 +1618,7 @@
       return;
     }
     var c = {
-      id: Date.now(),
+      id: newClassId(),
       name: $("c-name").value.trim(),
       day: parseInt($("c-day").value, 10),
       start: $("c-start").value,
@@ -1911,7 +1915,7 @@
     var added = 0;
     pendingImport.forEach(function (c) {
       var exists = classes.some(function (k) { return k.day === c.day && k.start === c.start && k.name === c.name; });
-      if (!exists) { classes.push({ id: Date.now() + added, name: c.name, day: c.day, start: c.start, end: c.end, place: c.place }); added++; }
+      if (!exists) { classes.push({ id: newClassId(), name: c.name, day: c.day, start: c.start, end: c.end, place: c.place }); added++; }
     });
     save("classes", classes); closeImport(); renderClasses();
     var ok = $("class-ok"); ok.textContent = added ? "Added " + added + " class" + (added > 1 ? "es" : "") + " from the shared timetable." : "Those classes are already in My classes."; ok.hidden = false;
@@ -1995,6 +1999,241 @@
   $("fr-time").addEventListener("change", renderFreeRooms);
   $("fr-now").addEventListener("click", freeRoomsNow);
   $("free-rooms").addEventListener("toggle", function () { if ($("free-rooms").open && !$("fr-list").children.length) freeRoomsNow(); });
+
+  // ---------- Build my timetable (Courses tab) ----------
+  // Days, hours, credits and passed courses -> up to 3 timetables with no clashes (src/planner.js).
+  var PL = window.InhaPlanner;
+  var plPrefs = load("planner", null) || {};
+  function plDays() {
+    return Array.prototype.filter.call($("pl-days").querySelectorAll("button"), function (b) { return b.classList.contains("on"); })
+      .map(function (b) { return parseInt(b.getAttribute("data-day"), 10); });
+  }
+  function plTaken() {
+    return Array.prototype.filter.call($("pl-taken").querySelectorAll("input"), function (i) { return i.checked; })
+      .map(function (i) { return i.value; });
+  }
+  function plRead() {
+    return {
+      major: $("pl-major").value, year: parseInt($("pl-year").value, 10),
+      minCredits: parseInt($("pl-min").value, 10), maxCredits: parseInt($("pl-max").value, 10),
+      days: plDays(), from: $("pl-from").value, to: $("pl-to").value,
+      taken: plTaken(), keep: $("pl-keep").checked
+    };
+  }
+  function plSave() { plPrefs = plRead(); save("planner", plPrefs); }
+  function plCount() {
+    var n = plTaken().length;
+    $("pl-taken-count").textContent = n ? "(" + n + " ticked)" : "";
+  }
+  function plRenderTaken() {
+    var ul = $("pl-taken"), was = {};
+    (plPrefs.taken || []).forEach(function (c) { was[c] = true; });
+    Array.prototype.forEach.call(ul.querySelectorAll("input"), function (i) { was[i.value] = i.checked; });
+    ul.innerHTML = "";
+    var last = null;
+    PL.takenChoices(CD, $("pl-major").value, $("pl-year").value).forEach(function (c) {
+      if (c.year !== last) {
+        var h = document.createElement("li"); h.className = "group-head"; h.setAttribute("role", "presentation");
+        h.textContent = c.year === "ALL" ? "Any year" : "Year " + c.year; ul.appendChild(h); last = c.year;
+      }
+      var li = document.createElement("li"), lb = document.createElement("label"), cb = document.createElement("input");
+      cb.type = "checkbox"; cb.value = c.code; cb.checked = !!was[c.code];
+      var t = document.createElement("span"); t.className = "t"; t.textContent = c.code + " " + c.title;
+      var d = document.createElement("span"); d.className = "d";
+      d.textContent = c.credits + " credit" + (c.credits > 1 ? "s" : "") + " · " + c.type.replace("General Education-", "General education, ").replace("Major-", "");
+      lb.appendChild(cb); lb.appendChild(t); lb.appendChild(d); li.appendChild(lb); ul.appendChild(li);
+    });
+    plCount();
+  }
+  function plKeepRow() {
+    var n = classes.length;
+    $("pl-keep-row").hidden = !n;
+    $("pl-keep-sub").textContent = n ? n + " class time" + (n > 1 ? "s" : "") + " a week stay in every plan" : "";
+  }
+  function plInit() {
+    if (!PL || !C || !CD || !TT) { $("planner").hidden = true; return; }
+    [$("pl-min"), $("pl-max")].forEach(function (sel) {
+      for (var c = 3; c <= 24; c++) { var o = document.createElement("option"); o.value = c; o.textContent = c; sel.appendChild(o); }
+    });
+    $("pl-major").value = CD.majors[plPrefs.major] ? plPrefs.major : (CD.majors[load("major", "ISE")] ? load("major", "ISE") : "ISE");
+    $("pl-year").value = String(plPrefs.year || 1);
+    $("pl-min").value = String(plPrefs.minCredits || 15);
+    $("pl-max").value = String(plPrefs.maxCredits || 18);
+    if (plPrefs.days && plPrefs.days.length) {
+      Array.prototype.forEach.call($("pl-days").querySelectorAll("button"), function (b) {
+        var on = plPrefs.days.indexOf(parseInt(b.getAttribute("data-day"), 10)) >= 0;
+        b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+    if (plPrefs.from) $("pl-from").value = plPrefs.from;
+    if (plPrefs.to) $("pl-to").value = plPrefs.to;
+    if (plPrefs.keep === false) $("pl-keep").checked = false;
+    plRenderTaken();
+    plKeepRow();
+  }
+
+  var PL_HOUR = 30; // px per hour in the small week grids
+  function plGrid(plan, colorOf, prefs) {
+    var blocks = [];
+    plan.courses.forEach(function (x) { x.blocks.forEach(function (b) { blocks.push({ b: b, x: x }); }); });
+    var lo = TT.min(prefs.from), hi = TT.min(prefs.to);
+    blocks.forEach(function (it) { lo = Math.min(lo, it.b.s); hi = Math.max(hi, it.b.e); });
+    lo = Math.floor(lo / 60) * 60; hi = Math.ceil(hi / 60) * 60;
+    var days = prefs.days.slice();
+    blocks.forEach(function (it) { if (days.indexOf(it.b.day) < 0) days.push(it.b.day); });
+    days.sort(function (a, b) { return ((a + 6) % 7) - ((b + 6) % 7); });
+    var hours = (hi - lo) / 60;
+    var wrap = document.createElement("div"); wrap.className = "wgrid-wrap"; wrap.setAttribute("aria-hidden", "true");
+    var grid = document.createElement("div"); grid.className = "wgrid";
+    grid.style.gridTemplateColumns = "30px repeat(" + days.length + ", minmax(0, 1fr))";
+    grid.appendChild(document.createElement("div"));
+    days.forEach(function (d) { var h = document.createElement("div"); h.className = "wg-day"; h.textContent = DAYS[d]; grid.appendChild(h); });
+    var times = document.createElement("div"); times.className = "wg-times"; times.style.height = hours * PL_HOUR + "px";
+    for (var k = 0; k <= hours; k += (hours > 8 ? 2 : 1)) {
+      var t = document.createElement("span"); t.style.top = k * PL_HOUR + "px"; t.textContent = String(lo / 60 + k); times.appendChild(t);
+    }
+    grid.appendChild(times);
+    days.forEach(function (d) {
+      var col = document.createElement("div"); col.className = "wg-col";
+      col.style.height = hours * PL_HOUR + "px"; col.style.backgroundSize = "100% " + PL_HOUR + "px";
+      blocks.filter(function (it) { return it.b.day === d; }).forEach(function (it) {
+        var el = document.createElement("div"); el.className = "wg-cls " + colorOf(it.x.course.code);
+        el.style.top = ((it.b.s - lo) / 60 * PL_HOUR) + "px";
+        el.style.height = Math.max(16, (it.b.e - it.b.s) / 60 * PL_HOUR - 2) + "px";
+        el.style.left = "0"; el.style.width = "calc(100% - 2px)";
+        var n = document.createElement("b"); n.textContent = it.x.course.code; el.appendChild(n);
+        col.appendChild(el);
+      });
+      grid.appendChild(col);
+    });
+    wrap.appendChild(grid);
+    return wrap;
+  }
+
+  function plDayList(list) { return list.map(function (d) { return DAYS[d]; }).join(", "); }
+
+  function plRenderPlan(plan, i, prefs, isPartial) {
+    var colors = {}, next = 0;
+    function colorOf(code) { if (!(code in colors)) colors[code] = "pl-c" + (next++ % 8); return colors[code]; }
+    plan.courses.forEach(function (x) { colorOf(x.course.code); });
+    var li = document.createElement("li"); li.className = "pl-plan"; li.setAttribute("data-testid", "pl-plan");
+    var head = document.createElement("div"); head.className = "pl-head";
+    var h = document.createElement("h3"); h.textContent = isPartial ? "Closest plan" : "Plan " + (i + 1);
+    var cr = document.createElement("span"); cr.className = "pl-cr"; cr.textContent = plan.credits + " credits";
+    head.appendChild(h); head.appendChild(cr); li.appendChild(head);
+    var sub = document.createElement("p"); sub.className = "sub";
+    sub.textContent = plan.courses.length + " course" + (plan.courses.length > 1 ? "s" : "") + " · on campus " + (plan.days.length ? plDayList(plan.days) : "no days (online only)") +
+      (plan.freeDays.length ? " · free " + plDayList(plan.freeDays) : "");
+    li.appendChild(sub);
+    li.appendChild(plGrid(plan, colorOf, prefs));
+    var ul = document.createElement("ul"); ul.className = "pl-courses";
+    plan.courses.forEach(function (x) {
+      var r = document.createElement("li");
+      var dot = document.createElement("span"); dot.className = "dot " + colorOf(x.course.code);
+      var t = document.createElement("span"); t.className = "t"; t.textContent = x.course.id + " " + x.course.title;
+      var d = document.createElement("span"); d.className = "d";
+      var when = x.blocks.length ? x.blocks.map(function (b) { return DAYS[b.day] + " " + b.start + "–" + b.end; }).join(", ") + " · " + x.blocks[0].roomCode : "Online";
+      d.textContent = x.why + " · " + x.course.credits + " cr · " + when + " · " + x.course.professors.join(", ");
+      if (x.kept) { var k = document.createElement("span"); k.className = "kept"; k.textContent = " · already in My classes"; d.appendChild(k); }
+      r.appendChild(dot); r.appendChild(t); r.appendChild(d); ul.appendChild(r);
+    });
+    li.appendChild(ul);
+    var act = document.createElement("div"); act.className = "pl-actions";
+    var add = document.createElement("button"); add.type = "button"; add.className = "secondary"; add.setAttribute("data-testid", "pl-add");
+    var note = document.createElement("p"); note.className = "note-small"; note.setAttribute("role", "status");
+    var newCourses = plan.courses.filter(function (x) { return !x.kept; });
+    add.textContent = "Add " + (isPartial ? "this plan" : "plan " + (i + 1)) + " to My classes";
+    add.addEventListener("click", function () {
+      var fresh = [];
+      newCourses.forEach(function (x) {
+        C.toClasses(x.course, CD).forEach(function (e) {
+          if (!classes.some(function (k) { return k.courseId === x.course.id && k.day === e.day && k.start === e.start; })) fresh.push(e);
+        });
+      });
+      var w = clashWarning(fresh);
+      if (w) {
+        note.textContent = w + " Tap “Add anyway” if you still want this plan.";
+        note.className = "note-small warn"; add.textContent = "Add anyway";
+        return;
+      }
+      var n = 0;
+      newCourses.forEach(function (x) { if (addCourseToClasses(x.course)) n++; });
+      note.className = "note-small";
+      note.textContent = n ? "Added " + n + " course" + (n > 1 ? "s" : "") + " to My classes." : "These courses are already in My classes.";
+      add.textContent = "✓ Added"; add.disabled = true;
+      open.hidden = false;
+      plKeepRow();
+    });
+    var open = document.createElement("button"); open.type = "button"; open.className = "secondary"; open.textContent = "Open my week"; open.hidden = true;
+    open.setAttribute("data-testid", "pl-open");
+    open.addEventListener("click", function () { setTab("schedule"); });
+    act.appendChild(add); act.appendChild(open); act.appendChild(note);
+    li.appendChild(act);
+    return li;
+  }
+
+  function plMessage(text, why, warn) {
+    var m = $("pl-msg");
+    m.textContent = text;
+    if (why) { var s = document.createElement("span"); s.className = "why"; s.textContent = why; m.appendChild(s); }
+    m.className = "pl-msg" + (warn ? " warn" : "");
+    m.hidden = false;
+  }
+
+  function plRun() {
+    var prefs = plRead(), ul = $("pl-results");
+    ul.innerHTML = "";
+    if (!prefs.days.length) { plMessage("Choose at least one day.", "", true); return; }
+    if (!(TT.min(prefs.to) > TT.min(prefs.from))) { plMessage("“Until” must be later than “From”.", "", true); return; }
+    if (prefs.minCredits > prefs.maxCredits) {
+      var lo = prefs.maxCredits; prefs.maxCredits = prefs.minCredits; prefs.minCredits = lo;
+      $("pl-min").value = String(prefs.minCredits); $("pl-max").value = String(prefs.maxCredits);
+    }
+    plSave();
+    var keep = [], busy = [];
+    if (prefs.keep) {
+      classes.forEach(function (k) {
+        if (k.courseId && CD.courses.some(function (c) { return c.id === k.courseId; })) { if (keep.indexOf(k.courseId) < 0) keep.push(k.courseId); }
+        else busy.push({ day: k.day, start: k.start, end: k.end });
+      });
+    }
+    var r = PL.plan(CD, {
+      major: prefs.major, year: prefs.year, minCredits: prefs.minCredits, maxCredits: prefs.maxCredits,
+      days: prefs.days, from: prefs.from, to: prefs.to, taken: prefs.taken, keep: keep, busy: busy, maxPlans: 3
+    }, C.parseTime);
+    var left = [];
+    if (r.counts.taken) left.push(r.counts.taken + " you passed");
+    if (r.counts.outside) left.push(r.counts.outside + " outside your days or hours");
+    if (r.counts.ahead) left.push(r.counts.ahead + " more than a year ahead");
+    var why = left.length ? "Left out: " + left.join(", ") + "." : "";
+    var where = plDayList(prefs.days) + ", " + prefs.from + "–" + prefs.to;
+    if (r.plans.length) {
+      var same = r.plans.every(function (p) { return p.credits === r.plans[0].credits; });
+      plMessage(r.plans.length + " timetable" + (r.plans.length > 1 ? "s" : "") + " with no clashes" +
+        (same ? ", " + r.plans[0].credits + " credits each" : "") + ". The best one is first: required courses for Year " + prefs.year + " come first.", why);
+      r.plans.forEach(function (p, i) { ul.appendChild(plRenderPlan(p, i, prefs, false)); });
+    } else if (r.partial && r.partial.credits > 0) {
+      plMessage("Only " + r.partial.credits + " credits fit " + where + ", not " + prefs.minCredits + ". Add a day or longer hours, or lower the credits.", why, true);
+      ul.appendChild(plRenderPlan(r.partial, 0, prefs, true));
+    } else {
+      plMessage("No course of your major fits " + where + ". Add more days or longer hours.", why, true);
+    }
+    scrollToEl($("pl-msg"));
+  }
+
+  if (PL && C && CD && TT) {
+    $("pl-days").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("button") : null;
+      if (!b) return;
+      var on = !b.classList.contains("on");
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    $("pl-major").addEventListener("change", plRenderTaken);
+    $("pl-year").addEventListener("change", plRenderTaken);
+    $("pl-taken").addEventListener("change", plCount);
+    $("planner").addEventListener("toggle", function () { if ($("planner").open) plKeepRow(); });
+    $("pl-form").addEventListener("submit", function (e) { e.preventDefault(); plRun(); });
+  }
 
   // "M-224" -> "M-224 · M Building (Continuing Education)"
   function placeLabel(place) {
@@ -3383,6 +3622,7 @@
     var savedMajor = load("major", "ISE");
     if (CD.majors[savedMajor]) $("cf-major").value = savedMajor;
     renderCourseList();
+    plInit();
   } else { $("tabbtn-courses").hidden = true; }
   if (classes.length) $("classes-panel").open = false;
   setWeekView(weekView);

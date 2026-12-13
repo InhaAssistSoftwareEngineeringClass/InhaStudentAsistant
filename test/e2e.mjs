@@ -701,6 +701,56 @@ await check("Free classrooms: Wednesday 14:00 lists free rooms, not 6-326 (Opera
   expectEq(await page.isVisible("[data-testid=tab-campus]"), true, "opens the room on the map");
 });
 
+await check("Build my timetable: Year 2 ISE, 15–18 credits, Mon–Thu 9–18, one passed course; plans with no clashes; add one", async () => {
+  const p = await freshPage();
+  await p.goto(url);
+  await p.click("[data-testid=tabbtn-courses]");
+  await p.click("#planner > summary");
+  await p.selectOption("[data-testid=pl-major]", "ISE");
+  await p.selectOption("[data-testid=pl-year]", "2");
+  await p.selectOption("[data-testid=pl-min]", "15");
+  await p.selectOption("[data-testid=pl-max]", "18");
+  await p.click("#pl-days >> text=Fri");                       // no classes on Friday
+  expectEq(await p.getAttribute("#pl-days >> text=Fri", "aria-pressed"), "false", "Friday off");
+  await p.click("#pl-taken-box > summary");
+  await p.check("#pl-taken input[value=GEB1109]");             // English Communication already passed
+  expectEq((await p.textContent("#pl-taken-count")).trim(), "(1 ticked)", "taken count");
+  await p.click("[data-testid=pl-go]");
+  const msg = await p.textContent("[data-testid=pl-msg]");
+  if (!/^\d timetables? with no clashes/.test(msg) || !/Left out: 1 you passed/.test(msg)) throw new Error("msg: " + msg);
+  const plans = p.locator("[data-testid=pl-plan]");
+  const n = await plans.count();
+  if (n < 1 || n > 3) throw new Error("plans: " + n);
+  const first = await plans.nth(0).textContent();
+  if (/GEB1109/.test(first)) throw new Error("passed course suggested");
+  if (/\bFri \d/.test(first)) throw new Error("class on Friday: " + first);
+  const cr = parseInt(await plans.nth(0).locator(".pl-cr").textContent(), 10);
+  if (cr < 15 || cr > 18) throw new Error("credits " + cr);
+  await p.locator("[data-testid=pl-plan] >> nth=0").screenshot({ path: path.join(out, "f24-timetable-plan.png") });
+  const courses = await plans.nth(0).locator(".pl-courses > li").count();
+  await plans.nth(0).locator("[data-testid=pl-add]").click();
+  const note = await plans.nth(0).locator(".pl-actions .note-small").textContent();
+  expectEq(note, "Added " + courses + " courses to My classes.", "added note");
+  await plans.nth(0).locator("[data-testid=pl-open]").click();
+  expectEq(await p.isVisible("[data-testid=tab-schedule]"), true, "opens the Schedule tab");
+  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem("inhaassist.classes")));
+  expectEq(new Set(saved.map((c) => c.id)).size, saved.length, "every class has its own id");
+  expectEq(new Set(saved.map((c) => c.courseId)).size, courses, "all plan courses saved");
+  // Asking again keeps those classes and does not suggest them twice
+  await p.click("[data-testid=tabbtn-courses]");
+  await p.click("[data-testid=pl-go]");
+  const again = await p.locator("[data-testid=pl-plan] >> nth=0").textContent();
+  if (!/already in My classes/.test(again)) throw new Error("kept classes not shown");
+  // Too little time: Tue and Thu 10–16 cannot hold 15 credits
+  await p.click("#pl-keep");
+  for (const d of ["Mon", "Wed", "Thu"]) await p.click("#pl-days >> text=" + d);   // only Tue left
+  await p.fill("[data-testid=pl-from]", "10:00"); await p.fill("[data-testid=pl-to]", "16:00");
+  await p.click("[data-testid=pl-go]");
+  const warn = await p.textContent("[data-testid=pl-msg]");
+  if (!/^(Only \d+ credits fit Tue, 10:00–16:00, not 15|No course of your major fits Tue)/.test(warn)) throw new Error("warn: " + warn);
+  await p.close();
+});
+
 await check("Board (demo mode): sample posts, category filter, private info refused, new post on this phone", async () => {
   await tab("board");
   const st = await page.textContent("[data-testid=bd-status]");
