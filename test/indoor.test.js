@@ -129,19 +129,24 @@ test("New buildings: 60th Anniversary Hall floors with ISE/IBT classes and offic
   assert.equal(where("B5", "S135C"), "1 B5-1F", "Victoria Kim's office");
   assert.equal(where("B5", "S116"), "1 B5-1F");
   assert.equal(where("B5", "S307"), "3 B5S-3F", "Bona Kim's office");
+  assert.equal(where("B60", "1408"), "14 B60-14F");
+  assert.equal(where("B60", "904"), "9 B60-9F", "reading room");
+  assert.equal(where("LIB", "3W"), "3 LIB-3F", "library reading area");
+  assert.deepEqual(I.floorsOf(D, "B60"), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  assert.deepEqual(I.floorsOf(D, "LIB"), [1, 2, 3, 4, 5]);
   const r = I.locate(D, "B60", "1222");
   const best = I.bestStart(r.map, r.point, {});
   assert.ok(best && best.route && best.route.points.length >= 2, "a way from the stairs to 1222");
 });
 
 test("Every room on the new floor maps is in the building's room list, and the other way round", () => {
-  for (const bid of ["B60", "B5"]) {
+  for (const bid of ["B60", "B5", "LIB"]) {
     const listed = new Set();
     byId(bid).floors.forEach((f) => f.rooms.forEach((r) => listed.add(r.number)));
     const mapped = new Set();
     Object.values(D.buildings[bid]).forEach((e) => Object.keys(e.rooms).forEach((n) => mapped.add(n)));
     for (const n of mapped) assert.ok(listed.has(n), bid + " " + n + " is on a map but not in the list");
     const extra = [...listed].filter((n) => !mapped.has(n));
-    assert.deepEqual(extra.sort(), bid === "B5" ? ["S112", "S112A", "S125B", "S130"] : ["1204", "1205"].filter((n) => !mapped.has(n)), bid + " listed but not on a map");
+    assert.deepEqual(extra.sort(), bid === "B5" ? ["S112", "S112A", "S125B", "S130"] : [], bid + " listed but not on a map");
   }
 });

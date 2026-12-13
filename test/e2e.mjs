@@ -114,7 +114,7 @@ await check("S2-AC1 View Directory shows floor-by-floor English list", async () 
   await search("60th Anniversary");
   await page.click("[data-testid=view-directory]");
   const floors = await page.$$eval("[data-testid=floor-list] > li", (els) => els.map((e) => e.dataset.floor));
-  expectEq(floors.join(","), "1,3,5,7,8,12", "floors");
+  expectEq(floors.join(","), "1,2,3,4,5,6,7,8,9,10,11,12,13,14", "floors");
   await page.screenshot({ path: path.join(out, "s2-ac1-directory.png"), fullPage: true });
 });
 
@@ -128,7 +128,7 @@ await check("S2-AC2 filter '302' shows only room 302 on floor 3", async () => {
 });
 
 await check("S2 rule: building without floor data shows disabled button", async () => {
-  await search("Library");
+  await search("Bomi Hall");
   expectEq(await page.isDisabled("[data-testid=view-directory]"), true, "disabled");
   expectEq((await page.textContent("[data-testid=view-directory]")).trim(), "Data unavailable for this building", "label");
   await page.screenshot({ path: path.join(out, "s2-rule-no-data.png") });
@@ -270,6 +270,21 @@ await check("New buildings: room 60주년-808 and Victoria Kim's office 5S135C o
   await page.locator("[data-testid=indoor]").screenshot({ path: path.join(out, "f27-b5-s135c.png") });
 });
 
+await check("Library: floors 1–5 list reading areas; an area opens on the floor map with the way from the stairs", async () => {
+  await search("Library");
+  await page.click("[data-testid=view-directory]");
+  const floors = await page.$$eval("[data-testid=floor-list] > li", (els) => els.map((e) => e.dataset.floor));
+  expectEq(floors.join(","), "1,2,3,4,5", "floors");
+  const name = await page.textContent("[data-testid=floor-list] li[data-room='3W'] .room-name");
+  if (!/Reading area \(west\)/.test(name)) throw new Error("3W: " + name);
+  await page.click("[data-testid=floor-list] li[data-room='3W'] button");
+  expectEq(await page.isVisible("[data-testid=indoor]"), true, "floor map");
+  expectEq((await page.textContent("#indoor-title")).trim(), "Reading area (west)", "title");
+  const last = await page.locator("[data-testid=indoor-steps] li").last().textContent();
+  if (!/Reading area \(west\) is on your (left|right)|Reading area \(west\) is ahead/.test(last)) throw new Error("last step: " + last);
+  await page.locator("[data-testid=indoor]").screenshot({ path: path.join(out, "f28-library-3w.png") });
+});
+
 await check("'mehdi' lists both professors; 'software' lists matching courses", async () => {
   await search("mehdi");
   const profs = await page.$$eval("[data-testid=choices] .t", (els) => els.map((e) => e.textContent));
@@ -369,8 +384,8 @@ await check("Inside: avoid stairs uses the lift on 7호관 6F; buildings without
   if (!/^🛗/.test((await page.textContent("[data-testid=indoor-from] option:checked")).trim())) throw new Error("not the lift");
   if (!/Take the lift to the 6th floor/.test(await page.textContent("[data-testid=indoor-steps] li"))) throw new Error("lift step");
   await page.uncheck("[data-testid=avoid-stairs]");
-  await search("Library");
-  expectEq(await page.isHidden("[data-testid=inside]"), true, "no picker for the Library");
+  await search("Bomi Hall");
+  expectEq(await page.isHidden("[data-testid=inside]"), true, "no picker for Bomi Hall (Building 4)");
   expectEq(await page.isHidden("[data-testid=indoor]"), true, "inside view closed");
 });
 

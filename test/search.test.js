@@ -52,7 +52,7 @@ test("S1: ambiguous query 'Building' returns a list to choose from", () => {
 // ---------- S2: floor directory ----------
 test("S2-AC1: directory lists floors bottom-to-top, every room has an English name", () => {
   const floors = filterDirectory(byId("B60"), "");
-  assert.deepEqual(floors.map((f) => f.floor), [1, 3, 5, 7, 8, 12]);
+  assert.deepEqual(floors.map((f) => f.floor), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
   for (const f of floors) for (const r of f.rooms) assert.match(r.nameEn, /[A-Za-z]/);
 });
 
@@ -68,8 +68,8 @@ test("S2-AC2: filter with no match returns an empty list", () => {
 });
 
 test("S2 rule: building without floor data has no directory", () => {
-  assert.equal(hasDirectory(byId("LIB")), false);
-  assert.deepEqual(filterDirectory(byId("LIB"), ""), []);
+  assert.equal(hasDirectory(byId("B4")), false);
+  assert.deepEqual(filterDirectory(byId("B4"), ""), []);
 });
 
 // ---------- data integrity ----------

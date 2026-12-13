@@ -2,7 +2,7 @@
 (function () {
   // Build number of index.html / styles.css / scripts. If a browser cache hands us an older
   // styles.css than this script, load the matching one (otherwise new screens show unstyled).
-  var BUILD = "21";
+  var BUILD = "22";
   (function cssGuard() {
     try {
       var have = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
@@ -561,8 +561,9 @@
     var inside = IN && ID ? IN.locate(ID, b.id, room) : null;
     if (found) {
       openDirectory(room);
-      var nm = found.room.nameEn && !/^Room\b/.test(found.room.nameEn) ? " (" + found.room.nameEn + ")" : "";
-      showMessage("Room " + found.room.number + " is on Floor " + found.floor + " of " + b.nameEn + nm + "." +
+      var area = !/\d{3}/.test(found.room.number);
+      var nm = !area && found.room.nameEn && !/^Room\b/.test(found.room.nameEn) ? " (" + found.room.nameEn + ")" : "";
+      showMessage(areaLabel(b, found.room.number) + " is on Floor " + found.floor + " of " + b.nameEn + nm + "." +
         (inside ? " The floor map below shows the way from the stairs." : ""), false);
       if (inside) openIndoor(b, inside);
     } else if (S.hasDirectory(b)) {
@@ -710,7 +711,7 @@
     var map = loc.map;
     $("indoor").hidden = false;
     $("indoor-kicker").textContent = (b.shortEn || b.nameEn) + " · Floor " + loc.floor;
-    $("indoor-title").textContent = "Room " + loc.room + roomName(b, loc);
+    $("indoor-title").textContent = /\d{3}/.test(loc.room) ? "Room " + loc.room + roomName(b, loc) : areaLabel(b, loc.room);
     var sel = $("indoor-from");
     sel.innerHTML = IN.startChoices(map).map(function (x) {
       return '<option value="' + escapeHtml(x.id) + '">' + (EXIT_ICON[x.kind] || "") + " " + escapeHtml(x.label) + "</option>";
@@ -733,6 +734,13 @@
     if (img.getAttribute("src") !== map.img) img.src = map.img;
     drawIndoor();
     if (!stay) scrollToEl($("indoor"));
+  }
+
+  // "Room 326", or for areas without a room number (library "2W") the area's name.
+  function areaLabel(b, num) {
+    if (/\d{3}/.test(String(num))) return "Room " + num;
+    var f = S.findRoom(b, num);
+    return f && f.room.nameEn ? f.room.nameEn : "Area " + num;
   }
 
   function roomName(b, loc) {
@@ -812,7 +820,7 @@
       fill: "#d92d20", "font-weight": 800, stroke: "#fff", "stroke-width": 4, "paint-order": "stroke", "vector-effect": "non-scaling-stroke" }, t);
     label.textContent = loc.room;
 
-    IN.steps(map, r, { floor: loc.floor, label: "Room " + loc.room }).forEach(function (line) {
+    IN.steps(map, r, { floor: loc.floor, label: areaLabel(indoor.b, loc.room) }).forEach(function (line) {
       var li = document.createElement("li"); li.textContent = line; steps.appendChild(li);
     });
     centerOn(r);
@@ -1364,8 +1372,8 @@
       openIndoor(b, loc, true);
       if (S.hasDirectory(b)) openDirectory(loc.room, true);
       var fl = "the " + IN.ordinal(loc.floor) + " floor";
-      return { text: "Room " + loc.room + " is on " + fl + ". The way from the stairs is below.",
-               button: "Way to " + loc.room, say: "Room " + loc.room + " is on " + fl + "." };
+      return { text: areaLabel(b, loc.room) + " is on " + fl + ". The way from the stairs is below.",
+               button: "Way to " + loc.room, say: areaLabel(b, loc.room) + " is on " + fl + "." };
     }
     if (S.hasDirectory(b)) {
       openDirectory(goal || "", true);
@@ -3487,7 +3495,7 @@
     if (out.kind === "room") {
       var bn = out.building.shortEn || out.building.nameEn;
       var loc = IN && ID ? IN.locate(ID, out.building.id, out.room) : null;
-      if (loc) return "Room " + loc.room + " is in " + bn + ", on the " + IN.ordinal(loc.floor) + " floor. The way from the stairs is on the screen.";
+      if (loc) return areaLabel(out.building, loc.room) + " is in " + bn + ", on the " + IN.ordinal(loc.floor) + " floor. The way from the stairs is on the screen.";
       var msg = $("message").textContent;
       return /^Room /.test(msg) ? msg : "Here is " + bn + ". Room " + out.room + " is not on our room list yet.";
     }
