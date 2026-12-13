@@ -222,6 +222,34 @@ await check("Professor 'kabir' opens the professor with all his courses", async 
   expectEq(await page.isVisible("[data-testid=course-card]"), true, "course opens from professor");
 });
 
+await check("Professor office: card shows office, floor, phone and email; 'Show the way' opens the room inside Building 6", async () => {
+  await search("pirahandeh");
+  expectEq(await page.textContent("[data-testid=prof-name]"), "MEHDI PIRAHANDEH", "name");
+  expectEq(await page.isVisible("[data-testid=prof-office]"), true, "office box");
+  expectEq(await page.textContent("[data-testid=po-room]"), "6-708", "office room");
+  const where = await page.textContent("[data-testid=po-where]");
+  if (!/Floor 7$/.test(where)) throw new Error("where: " + where);
+  expectEq(await page.getAttribute("[data-testid=po-call]", "href"), "tel:+82328609045", "phone link");
+  expectEq(await page.getAttribute("[data-testid=po-mail]", "href"), "mailto:mehdi@inha.ac.kr", "email link");
+  await page.locator("[data-testid=prof-card]").screenshot({ path: path.join(out, "f25-professor-office.png") });
+  await page.click("[data-testid=po-show]");
+  expectEq(await page.isVisible("[data-testid=tab-campus]"), true, "Campus tab");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B6", "Building 6 pinned");
+  const msg = await page.textContent("[data-testid=message]");
+  if (!/Room 708 is on Floor 7/.test(msg)) throw new Error("message: " + msg);
+  expectEq(await page.isVisible("[data-testid=indoor]"), true, "way inside on the floor photo");
+  // A course card names the office next to the professor
+  await search("ISE4133");
+  const profs = await page.textContent("#course-profs");
+  if (!/\(office /.test(profs) && !/정민오/.test(profs)) throw new Error("profs: " + profs);
+  // Faculty with no office listed: email only, no way to show
+  await search("Gyutae Kim");
+  if ((await page.textContent("[data-testid=prof-name]")) !== "Gyutae Kim") await page.click("[data-testid=choices] .course-row >> text=Gyutae Kim");
+  expectEq(await page.textContent("[data-testid=po-room]"), "Not listed", "no office");
+  expectEq(await page.isHidden("[data-testid=po-show]"), true, "no way to show");
+  expectEq(await page.getAttribute("[data-testid=po-mail]", "href"), "mailto:NeuroVolt@inha.ac.kr", "email");
+});
+
 await check("'mehdi' lists both professors; 'software' lists matching courses", async () => {
   await search("mehdi");
   const profs = await page.$$eval("[data-testid=choices] .t", (els) => els.map((e) => e.textContent));

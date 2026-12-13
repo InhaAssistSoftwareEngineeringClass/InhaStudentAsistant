@@ -78,7 +78,7 @@
       "AI Convergence Research Center, Geoinformatic Engineering, Biological Engineering labs",
       { lat: 37.450387, lng: 126.654922, coordStatus: "verified", coordSource: "Google Maps Plus Code FM23+5X3", verifiedOn: "2026-10-16" }),
     b(5, "B5", "Building #5", "5호관",
-      ["Building 5", "Bldg 5", "5E", "5동", "5서", "5남", "5북", "5호관 동관", "5호관 서관", "5호관 남관", "5호관 북관"],
+      ["Building 5", "Bldg 5", "5E", "5S", "5N", "5W", "5동", "5서", "5남", "5북", "5호관 동관", "5호관 서관", "5호관 남관", "5호관 북관"],
       "Colleges of Humanities, Natural Sciences, Arts & Sports, Nursing (wings 5동, 5서, 5남, 5북)",
       { lat: 37.450837, lng: 126.654203, coordStatus: "verified", coordSource: "Google Maps Plus Code FM23+8MP", verifiedOn: "2026-10-16" }),
     b(6, "B6", "Building #6", "6호관", ["Building 6", "Bldg 6", "6", "6.9호관"],

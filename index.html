@@ -24,7 +24,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="InhaAssist">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
-  <link rel="stylesheet" href="styles.css?v=19" id="app-css">
+  <link rel="stylesheet" href="styles.css?v=20" id="app-css">
 </head>
 <body>
   <header class="top">
@@ -234,8 +234,17 @@
         </div>
         <h2 id="prof-name" data-testid="prof-name"></h2>
         <p class="meta" id="prof-where"></p>
+        <div id="prof-office" class="prof-office" data-testid="prof-office" hidden>
+          <p class="po-line"><span class="po-label">Office</span> <b id="po-room" data-testid="po-room"></b> <span id="po-where" class="po-where" data-testid="po-where"></span></p>
+          <div class="dir-buttons">
+            <button id="po-show" type="button" data-testid="po-show">Show the way to the office</button>
+            <a id="po-call" class="btn-link" data-testid="po-call" hidden></a>
+            <a id="po-mail" class="btn-link" data-testid="po-mail" hidden></a>
+          </div>
+          <p id="po-lab" class="sub" data-testid="po-lab" hidden></p>
+        </div>
         <ul class="prof-courses" id="prof-courses" data-testid="prof-courses"></ul>
-        <p class="note-small">Office locations are not in the app yet.</p>
+        <p class="note-small" id="prof-note" data-testid="prof-note"></p>
       </section>
 
       <!-- Search results (while typing) -->
@@ -775,27 +784,28 @@
   <!-- Leaflet from CDN; app.js falls back to a simple offline map if it fails to load. -->
   <!-- integrity: the browser refuses the map library if the CDN ever serves different bytes (the app then shows its offline sketch) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous"></script>
-  <script src="data/buildings.js?v=19"></script>
-  <script src="data/paths.js?v=19"></script>
-  <script src="src/route.js?v=19"></script>
-  <script src="src/search.js?v=19"></script>
-  <script src="data/courses.js?v=19"></script>
-  <script src="src/courses.js?v=19"></script>
-  <script src="src/reminders.js?v=19"></script>
-  <script src="src/nav.js?v=19"></script>
-  <script src="src/timetable.js?v=19"></script>
-  <script src="src/planner.js?v=19"></script>
-  <script src="data/indoor.js?v=19"></script>
-  <script src="src/indoor.js?v=19"></script>
-  <script src="src/voice.js?v=19"></script>
-  <script src="src/weather.js?v=19"></script>
-  <script src="src/campuslife.js?v=19"></script>
-  <script src="data/board-config.js?v=19"></script>
-  <script src="src/board.js?v=19"></script>
-  <script src="src/cloud.js?v=19"></script>
-  <script src="data/cloud-config.js?v=19"></script>
-  <script src="src/cloud-client.js?v=19"></script>
-  <script src="src/app.js?v=19"></script>
+  <script src="data/buildings.js?v=20"></script>
+  <script src="data/paths.js?v=20"></script>
+  <script src="src/route.js?v=20"></script>
+  <script src="src/search.js?v=20"></script>
+  <script src="data/courses.js?v=20"></script>
+  <script src="data/professors.js?v=20"></script>
+  <script src="src/courses.js?v=20"></script>
+  <script src="src/reminders.js?v=20"></script>
+  <script src="src/nav.js?v=20"></script>
+  <script src="src/timetable.js?v=20"></script>
+  <script src="src/planner.js?v=20"></script>
+  <script src="data/indoor.js?v=20"></script>
+  <script src="src/indoor.js?v=20"></script>
+  <script src="src/voice.js?v=20"></script>
+  <script src="src/weather.js?v=20"></script>
+  <script src="src/campuslife.js?v=20"></script>
+  <script src="data/board-config.js?v=20"></script>
+  <script src="src/board.js?v=20"></script>
+  <script src="src/cloud.js?v=20"></script>
+  <script src="data/cloud-config.js?v=20"></script>
+  <script src="src/cloud-client.js?v=20"></script>
+  <script src="src/app.js?v=20"></script>
   <script>
     // Install as an app / work offline. Service workers only run on http(s), not file://.
     if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {

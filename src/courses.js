@@ -3,7 +3,8 @@
  *
  *   parseTime(raw, data)            -> { online, blocks: [{ day, dayIdx, periods, start, end, roomCode, buildingId, room }] }
  *   searchCourses(query, data, max) -> [{ course, score, by: "code" | "title" | "professor" }]
- *   professorsOf(data)              -> [{ name, courses }]
+ *   professorsOf(data)              -> [{ name, courses, office, tel }] (offices from data.people)
+ *   telLink("032-860-9045")         -> "tel:+82328609045"
  *   searchProfessors(query, data)   -> [{ name, courses, score }]
  *   toClasses(course, data)         -> entries for "My classes"
  */
@@ -100,6 +101,10 @@
     return out.slice(0, max || 50);
   }
 
+  // Professors from the course list, joined with data.people (offices, data/professors.js):
+  // { name, courses, office, tel, email, lab, title, major } – office "" when the faculty page lists none,
+  // undefined when the professor is not on the faculty pages we have. People with no course
+  // this semester are listed too (courses: []).
   function professorsOf(data) {
     var map = {};
     data.courses.forEach(function (c) {
@@ -109,8 +114,26 @@
         map[k].courses.push(c);
       });
     });
+    (data.people || []).forEach(function (person) {
+      var k = person.name.toLowerCase();
+      if (!map[k]) map[k] = { name: person.name, courses: [] };
+      map[k].office = person.office || "";
+      map[k].tel = person.tel || "";
+      map[k].email = person.email || "";
+      map[k].lab = person.lab || "";
+      map[k].title = person.title || "Professor";
+      map[k].major = person.major || null;
+    });
     return Object.keys(map).map(function (k) { return map[k]; })
       .sort(function (a, b) { return a.name.localeCompare(b.name); });
+  }
+
+  // "032-860-9045" -> "tel:+82328609045" (Korean numbers without the leading 0, with +82)
+  function telLink(tel) {
+    var d = String(tel || "").replace(/[^\d+]/g, "");
+    if (!d) return "";
+    if (d.indexOf("+") === 0) return "tel:" + d;
+    return "tel:+82" + d.replace(/^0/, "");
   }
 
   function searchProfessors(query, data, max) {
@@ -148,7 +171,7 @@
   var api = {
     parseTime: parseTime, parseRoom: parseRoom, formatBlock: formatBlock, periodStart: periodStart,
     searchCourses: searchCourses, professorsOf: professorsOf, searchProfessors: searchProfessors,
-    coursesFor: coursesFor, toClasses: toClasses, DAY_NAMES: DAY_NAMES
+    coursesFor: coursesFor, toClasses: toClasses, telLink: telLink, DAY_NAMES: DAY_NAMES
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.InhaCourses = api;

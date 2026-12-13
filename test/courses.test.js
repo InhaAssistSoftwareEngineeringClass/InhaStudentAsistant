@@ -88,3 +88,39 @@ test("Courses by major and year", () => {
   assert.ok(C.coursesFor(D, "ISE").some((c) => c.id === "ISE4133-001"));
   assert.ok(!C.coursesFor(D, "IBT").some((c) => c.id === "ISE4133-001"));
 });
+
+test("Professor offices: joined from data/professors.js; people without a course this semester are listed too", () => {
+  const P = require("../data/professors.js");
+  const data = Object.assign({}, D, { people: P.people });
+  const all = C.professorsOf(data);
+  const mehdi = all.find((p) => p.name === "MEHDI PIRAHANDEH");
+  assert.equal(mehdi.office, "6-708");
+  assert.equal(mehdi.email, "mehdi@inha.ac.kr");
+  assert.equal(mehdi.title, "Assistant Teaching Professor");
+  const kabir = all.find((p) => p.name === "KABIR HUMAYUN");
+  assert.ok(kabir.courses.length >= 6 && kabir.office === "6-321B");
+  const so = all.find((p) => p.name === "So Won Jeong");
+  assert.ok(so && so.courses.length === 0 && so.office === "9-613", "faculty member with no course this semester");
+  assert.equal(all.find((p) => p.name === "Gyutae Kim").office, "", "no office listed");
+  assert.equal(all.find((p) => p.name === "Steve Kontic").office, undefined, "not on the faculty pages we have");
+  assert.equal(C.searchProfessors("so won", data)[0].name, "So Won Jeong");
+  assert.equal(C.professorsOf(D).find((p) => p.name === "MEHDI PIRAHANDEH").office, undefined, "without people: no offices");
+  // every person's name matches the course list exactly (except faculty with no course now)
+  const teaching = new Set(C.professorsOf(D).map((p) => p.name));
+  P.people.filter((p) => p.name !== "So Won Jeong").forEach((p) => assert.ok(teaching.has(p.name), p.name + " teaches"));
+});
+
+test("Office room codes open the right building: 6-708, 5S116 (Building 5 South), 60주년-1222; phone links", () => {
+  const S = require("../src/search.js");
+  const B = require("../data/buildings.js");
+  const BS = B.BUILDINGS || B;
+  const t = (x) => { const r = S.parseScheduleLine(x, BS); return r && r.building.id + " " + r.room; };
+  assert.equal(t("6-708"), "B6 708");
+  assert.equal(t("5S116"), "B5 116");
+  assert.equal(t("5S135C"), "B5 135C");
+  assert.equal(t("60주년-1222"), "B60 1222");
+  assert.equal(S.floorFromRoom("1222"), 12);
+  assert.equal(C.telLink("032-860-9045"), "tel:+82328609045");
+  assert.equal(C.telLink("+82-32-860-9431"), "tel:+82328609431");
+  assert.equal(C.telLink(""), "");
+});

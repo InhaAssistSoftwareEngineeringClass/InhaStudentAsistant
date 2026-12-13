@@ -106,6 +106,10 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
 - **Share my timetable** as a link or QR code. The timetable is encoded inside the link (nothing
   is uploaded). A friend who opens it can **compare free time** ("12:00–13:30 · both free for
   1 h 30 min") or copy the classes into their own *My classes*.
+- **Professor offices** (Courses tab): each professor's card shows the office room with its building
+  and floor, a *Show the way to the office* button (opens the room, with the way inside where we
+  have the floor photo), and *Call* / *Email* buttons. From the SGCS faculty pages, Dec 2026
+  (`data/professors.js`); offices of lecturers are not in the app yet.
 - **Build my timetable** (Courses tab): choose your major, year, credits (for example 15 to 18),
   the days you can come and your hours, and tick the courses you already passed. The app suggests
   up to three timetables with no clashes: required courses of your year first, then required
@@ -242,6 +246,7 @@ without a position yet show "Map position not added yet" and no pin.
 | `src/reminders.js` | Which class is due for a reminder; calendar (.ics) file |
 | `src/nav.js` | Live walking guidance: position on the route, next turn, voice sentences |
 | `src/timetable.js` | Clashes, grid lanes, free time together, free classrooms, share links |
+| `data/professors.js` | Professor offices, phones and emails (SGCS faculty pages, Dec 2026) |
 | `src/planner.js` | Build my timetable: course priorities, search for timetables with no clashes inside the chosen days, hours and credits |
 | `src/voice.js`, `src/weather.js` | Voice search (spoken words to a search) and the weather tip from the forecast |
 | `src/campuslife.js` | Meet-me and building links, attendance limit, deadline countdowns and reminders, GPA (4.5 scale), class in progress |

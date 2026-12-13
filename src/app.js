@@ -2,7 +2,7 @@
 (function () {
   // Build number of index.html / styles.css / scripts. If a browser cache hands us an older
   // styles.css than this script, load the matching one (otherwise new screens show unstyled).
-  var BUILD = "19";
+  var BUILD = "20";
   (function cssGuard() {
     try {
       var have = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
@@ -25,6 +25,7 @@
   var CAMPUS_CENTER = [37.4507, 126.6545];
   var current = null; // selected building
   var C = window.InhaCourses, CD = window.INHA_COURSES; // courses (optional: app works without them)
+  if (CD && window.INHA_PROFESSORS && !CD.people) CD.people = window.INHA_PROFESSORS.people; // professor offices
   var fallbackRoute = null; // route drawn on the offline sketch
   var fallbackMe = null;    // walker's position on the offline sketch
 
@@ -419,7 +420,7 @@
     if (x.kind === "prof") {
       return '<li id="sug-' + i + '" class="opt prof" role="option" aria-selected="false" data-i="' + i + '">' +
         '<span class="no">👤</span><span class="txt"><span class="en">' + highlight(x.name, q) + '</span>' +
-        '<span class="sub">Professor · ' + x.courses.length + " course" + (x.courses.length > 1 ? "s" : "") + "</span></span></li>";
+        '<span class="sub">' + escapeHtml(profSub(x)) + "</span></span></li>";
     }
     var html = "";
     (function (x, i) {
@@ -890,6 +891,11 @@
       a.type = "button"; a.className = "link-btn"; a.textContent = p;
       a.addEventListener("click", function () { showProfessor(p); });
       profs.appendChild(a);
+      var who = C.professorsOf(CD).filter(function (x) { return x.name === p; })[0];
+      if (who && who.office) {
+        var o = document.createElement("span"); o.className = "office-tag"; o.textContent = " (office " + who.office + ")";
+        profs.appendChild(o);
+      }
     });
     var ul = $("course-slots");
     ul.innerHTML = "";
@@ -1009,13 +1015,55 @@
       });
     });
     var names = Object.keys(places).map(function (k) { return places[k]; });
-    $("prof-where").textContent = p.courses.length + " course" + (p.courses.length > 1 ? "s" : "") + " this semester" +
+    $("prof-where").textContent = (p.title ? p.title + " · " : "") +
+      (p.courses.length ? p.courses.length + " course" + (p.courses.length > 1 ? "s" : "") + " this semester" : "No ISE or IBT course this semester") +
       (names.length ? " · teaches in " + names.join(", ") : "");
+    renderOffice(p);
     var ul = $("prof-courses");
     ul.innerHTML = "";
     p.courses.forEach(function (c) { ul.appendChild(courseRow(c)); });
     $("prof-card").hidden = false;
     scrollToEl($("prof-card"));
+  }
+
+  // Professor's office: room, where it is, the way there, phone and email (data/professors.js).
+  var WINGS = { E: "East wing", S: "South wing", N: "North wing", W: "West wing" };
+  function officeWhere(office) {
+    var t = placeTarget(office);
+    if (!t) return null;
+    var w = String(office).match(/^5([ESNW])/i), floor = t.room ? S.floorFromRoom(t.room) : null;
+    return {
+      target: t,
+      text: (t.building.shortEn || t.building.nameEn) + (w ? ", " + WINGS[w[1].toUpperCase()] : "") +
+            (floor ? " · " + (String(floor).charAt(0) === "B" ? "basement " + floor : "Floor " + floor) : "")
+    };
+  }
+  function profSub(p) {
+    return "Professor" + (p.office ? " · office " + p.office : "") +
+      (p.courses.length ? " · " + p.courses.length + " course" + (p.courses.length > 1 ? "s" : "") : "");
+  }
+  function renderOffice(p) {
+    var box = $("prof-office"), note = $("prof-note");
+    var where = p.office ? officeWhere(p.office) : null;
+    box.hidden = !(p.office || p.tel || p.email);
+    $("po-room").textContent = p.office || "Not listed";
+    $("po-where").textContent = where ? where.text : "";
+    $("po-show").hidden = !where;
+    $("po-show").onclick = where ? function () {
+      $("search-input").value = p.office;
+      if (where.target.room) openRoom(where.target.building, where.target.room); else selectBuilding(where.target.building);
+    } : null;
+    var call = $("po-call");
+    call.hidden = !p.tel;
+    if (p.tel) { call.href = C.telLink(p.tel); call.textContent = "Call " + p.tel; }
+    var mail = $("po-mail");
+    mail.hidden = !p.email;
+    if (p.email) { mail.href = "mailto:" + p.email; mail.textContent = "Email " + p.email; }
+    $("po-lab").textContent = p.lab ? "Lab: " + p.lab : "";
+    $("po-lab").hidden = !p.lab;
+    if (p.office === undefined) note.textContent = "This professor's office is not in the app yet.";
+    else note.textContent = (p.office ? "" : "The faculty page lists no office for this professor. ") +
+      "From the SGCS faculty pages (Dec 2026). Professors are often out of the office: email first to arrange a meeting.";
   }
 
   function courseRow(c) {
@@ -1042,7 +1090,7 @@
   function listProfessors(list, msg) {
     showMessage(msg, false);
     showItems(list.map(function (p) {
-      return { label: p.name, sub: "Professor · " + p.courses.length + " course" + (p.courses.length > 1 ? "s" : ""),
+      return { label: p.name, sub: profSub(p),
                onClick: function () { $("search-input").value = p.name; showProfessor(p.name); } };
     }));
   }
@@ -2317,7 +2365,7 @@
         var li = document.createElement("li"), b = document.createElement("button");
         b.type = "button"; b.className = "course-row";
         var t = document.createElement("span"); t.className = "t"; t.textContent = p.name;
-        var d = document.createElement("span"); d.className = "d"; d.textContent = "Professor · " + p.courses.length + " course" + (p.courses.length > 1 ? "s" : "");
+        var d = document.createElement("span"); d.className = "d"; d.textContent = profSub(p);
         b.appendChild(t); b.appendChild(d);
         b.addEventListener("click", function () { showProfessor(p.name); });
         li.appendChild(b); ul.appendChild(li);
