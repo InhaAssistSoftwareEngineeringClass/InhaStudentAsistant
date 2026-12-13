@@ -724,6 +724,17 @@ await check("Board (demo mode): sample posts, category filter, private info refu
   const first = await page.textContent("#bd-list .bd-post >> nth=0");
   if (!/Room for rent near the main gate/.test(first) || !/Only on this phone/.test(first) || !/Test <b>user<\/b>/.test(first)) throw new Error("post: " + first);
   expectEq(await page.locator("#bd-list b").count(), 0, "name shown as text, not HTML");
+  // A post whose category is not chosen goes to Other, not Housing
+  await page.click("[data-testid=bd-new]");
+  expectEq(await page.inputValue("[data-testid=bd-cat]"), "other", "category starts at Other");
+  await page.fill("[data-testid=bd-title]", "Anyone going to the library tonight?");
+  await page.fill("[data-testid=bd-body]", "Looking for a study partner for the Software Engineering final.");
+  await page.click("[data-testid=bd-submit]");
+  await page.click("#bd-cats >> text=Other");
+  if (!/library tonight/.test(await page.textContent("#bd-list"))) throw new Error("not under Other");
+  await page.click("#bd-cats >> text=Housing");
+  if (/library tonight/.test(await page.textContent("#bd-list"))) throw new Error("listed under Housing");
+  await page.click("#bd-cats >> text=All");
   await page.screenshot({ path: path.join(out, "f14-board.png"), fullPage: true });
 });
 
