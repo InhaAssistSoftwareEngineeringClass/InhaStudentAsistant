@@ -2,7 +2,7 @@
 (function () {
   // Build number of index.html / styles.css / scripts. If a browser cache hands us an older
   // styles.css than this script, load the matching one (otherwise new screens show unstyled).
-  var BUILD = "23";
+  var BUILD = "24";
   (function cssGuard() {
     try {
       var have = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
@@ -140,6 +140,8 @@
       return {
         kind: "leaflet",
         refresh: function () { m.invalidateSize(); },
+        // The whole campus in view (used when the map moves to the big left area on a laptop).
+        home: function () { m.invalidateSize(); if (CAMPUS_BOUNDS) m.fitBounds(CAMPUS_BOUNDS, { padding: [24, 24] }); },
         pin: function (b) {
           // The selected building gets a bigger red dot and a highlighted label (no extra pin,
           // so its English label stays readable).
@@ -1510,16 +1512,22 @@
     return c;
   }
 
+  // Places most international students need, offered before anything is saved or searched.
+  var POPULAR = ["LIB", "B7", "B60", "B6", "CCE"];
   function renderQuick() {
     var sv = saved.map(byId).filter(Boolean);
     var rc = recent.filter(function (id) { return saved.indexOf(id) < 0; }).map(byId).filter(Boolean).slice(0, 4);
-    var sc = $("saved-chips"), rcEl = $("recent-chips");
-    sc.innerHTML = ""; rcEl.innerHTML = "";
+    var shown = sv.concat(rc).map(function (b) { return b.id; });
+    var pp = POPULAR.filter(function (id) { return shown.indexOf(id) < 0; }).map(byId).filter(Boolean);
+    var sc = $("saved-chips"), rcEl = $("recent-chips"), pc = $("popular-chips");
+    sc.innerHTML = ""; rcEl.innerHTML = ""; pc.innerHTML = "";
     sv.forEach(function (b) { sc.appendChild(chip(b)); });
     rc.forEach(function (b) { rcEl.appendChild(chip(b)); });
+    pp.forEach(function (b) { pc.appendChild(chip(b)); });
     $("saved-row").hidden = sv.length === 0;
     $("recent-row").hidden = rc.length === 0;
-    $("quick").hidden = sv.length === 0 && rc.length === 0;
+    $("popular-row").hidden = pp.length === 0;
+    $("quick").hidden = sv.length === 0 && rc.length === 0 && pp.length === 0;
   }
 
   // ---------- My classes ----------
@@ -2350,6 +2358,33 @@
   Array.prototype.forEach.call(document.querySelectorAll(".tabbar button"), function (b) {
     b.addEventListener("click", function () { setTab(b.getAttribute("data-tab")); });
   });
+
+  // ---------- Wide screens (laptops): map on the left, panel on the right, tabs in the header ----------
+  // Phones keep the one-column layout. The same elements are moved, so every button keeps working.
+  (function wideLayout() {
+    var mapWrap = $("map-wrap"), stage = $("stage"), tabbar = document.querySelector(".tabbar");
+    var topIn = document.querySelector(".top-in"), brand = document.querySelector(".brand");
+    if (!mapWrap || !stage || !tabbar || !topIn || !brand) return;
+    var mapBefore = $("building-card"), tabsBefore = tabbar.nextSibling;
+    function apply() {
+      var wide = !!(window.matchMedia && window.matchMedia("(min-width: 1024px)").matches);
+      document.documentElement.classList.toggle("wide", wide);
+      if (wide && mapWrap.parentNode !== stage) stage.appendChild(mapWrap);
+      if (!wide && mapWrap.parentNode === stage) mapBefore.parentNode.insertBefore(mapWrap, mapBefore);
+      if (wide && tabbar.parentNode !== topIn) topIn.insertBefore(tabbar, brand.nextSibling);
+      if (!wide && tabbar.parentNode === topIn) document.body.insertBefore(tabbar, tabsBefore);
+      setTimeout(function () {
+        if (map.home && $("building-card").hidden) map.home(); else if (map.refresh) map.refresh();
+      }, 0);
+    }
+    if (window.matchMedia) {
+      var mq = window.matchMedia("(min-width: 1024px)");
+      if (mq.addEventListener) mq.addEventListener("change", apply); else if (mq.addListener) mq.addListener(apply);
+    }
+    apply();
+    // The map changes height (taller on the phone home screen), so tell the map library when it does.
+    if (window.ResizeObserver && map.refresh) new ResizeObserver(function () { map.refresh(); }).observe($("map"));
+  })();
   window.addEventListener("hashchange", function () {
     var code = shareCodeFrom(location.hash);
     if (code) { openShared(code); return; }

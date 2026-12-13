@@ -1266,6 +1266,47 @@ await check("Mobile: no horizontal scroll at 390px width (every tab)", async () 
   }
 });
 
+await check("Phone home: Popular places row opens a building; the map is taller until a place is chosen", async () => {
+  const f = await freshPage();
+  await f.goto(url);
+  expectEq(await f.isVisible("[data-testid=popular]"), true, "popular row");
+  const names = await f.$$eval("#popular-chips .chip", (els) => els.map((e) => e.dataset.id));
+  expectEq(names.join(","), "LIB,B7,B60,B6,CCE", "popular places");
+  const tall = await f.evaluate(() => document.getElementById("map").getBoundingClientRect().height);
+  if (tall <= 300) throw new Error("home map height " + tall);
+  await f.click("#popular-chips .chip[data-id=LIB]");
+  expectEq(await f.textContent("[data-testid=building-name]"), "Jungseok Memorial Library", "chip opens the building");
+  const h = await f.evaluate(() => document.getElementById("map").getBoundingClientRect().height);
+  expectEq(Math.round(h), 300, "map height with a building chosen");
+  if (/LIB/.test(await f.$$eval("#popular-chips .chip", (els) => els.map((e) => e.dataset.id).join(",")))) throw new Error("Library still under Popular after it became recent");
+  await f.close();
+});
+
+await check("Laptop (1366x768): map on the left on every tab, tabs in the header, no sideways scroll", async () => {
+  const f = await freshPage();
+  await f.setViewportSize({ width: 1366, height: 768 });
+  await f.goto(url);
+  expectEq(await f.evaluate(() => document.documentElement.classList.contains("wide")), true, "wide layout");
+  expectEq(await f.evaluate(() => !!document.querySelector("#stage #map-wrap")), true, "map in the left area");
+  expectEq(await f.evaluate(() => !!document.querySelector(".top .tabbar")), true, "tabs in the header");
+  const box = await f.locator("[data-testid=map]").boundingBox();
+  if (!box || box.x > 40 || box.width < 700 || box.height < 600) throw new Error("map box " + JSON.stringify(box));
+  for (const t of ["courses", "schedule", "board", "campus"]) {
+    await f.click(`[data-testid=tabbtn-${t}]`);
+    expectEq(await f.isVisible("[data-testid=map]"), true, t + ": map visible");
+    const [sw, cw] = await f.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    if (sw > cw) throw new Error(`${t}: scrollWidth ${sw} > clientWidth ${cw}`);
+  }
+  await f.fill("[data-testid=search-input]", "6-326"); await f.click("[data-testid=search-submit]");
+  await f.waitForSelector("[data-testid=indoor]", { state: "visible" });
+  const panel = await f.locator("[data-testid=indoor]").boundingBox();
+  if (panel.x < box.x + box.width) throw new Error("floor map not in the right panel");
+  // Back to phone width: the one-column layout returns
+  await f.setViewportSize({ width: 390, height: 844 }); await f.waitForTimeout(300);
+  expectEq(await f.evaluate(() => !!document.querySelector("#tab-campus #map-wrap") && document.querySelector(".tabbar").parentNode === document.body), true, "phone layout back");
+  await f.close();
+});
+
 await check("No script errors on any page", async () => {
   if (pageErrors.length) throw new Error(pageErrors.join(" | "));
 });
