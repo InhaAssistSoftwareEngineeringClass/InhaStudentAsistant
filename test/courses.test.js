@@ -45,9 +45,9 @@ test("Time: two rooms in one course ('… (6-326) /WEDWED13,… (9-203)')", () =
     [["MON", "15:00", "B6", "326"], ["WED", "15:00", "B9", "203"]]);
 });
 
-test("Time: '5E116A' is Building #5 East wing room 116A; 'CEL0(WEB)' is online", () => {
+test("Time: '5E116A' is Building #5 East wing room E116A; 'CEL0(WEB)' is online", () => {
   const b = C.parseTime(course("IGS3931-001").time, D).blocks[0];
-  assert.equal(b.buildingId, "B5"); assert.equal(b.room, "116A");
+  assert.equal(b.buildingId, "B5"); assert.equal(b.room, "E116A");
   assert.equal(C.parseTime(course("IGS1904-001").time, D).online, true);
 });
 
@@ -116,8 +116,8 @@ test("Office room codes open the right building: 6-708, 5S116 (Building 5 South)
   const BS = B.BUILDINGS || B;
   const t = (x) => { const r = S.parseScheduleLine(x, BS); return r && r.building.id + " " + r.room; };
   assert.equal(t("6-708"), "B6 708");
-  assert.equal(t("5S116"), "B5 116");
-  assert.equal(t("5S135C"), "B5 135C");
+  assert.equal(t("5S116"), "B5 S116");
+  assert.equal(t("5S135C"), "B5 S135C");
   assert.equal(t("60주년-1222"), "B60 1222");
   assert.equal(S.floorFromRoom("1222"), 12);
   assert.equal(C.telLink("032-860-9045"), "tel:+82328609045");

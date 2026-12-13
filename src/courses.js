@@ -29,7 +29,7 @@
     var c = String(code || "").trim();
     for (var i = 0; i < data.locations.length; i++) {
       var L = data.locations[i];
-      if (c.indexOf(L.prefix) === 0) return { buildingId: L.building, room: c.slice(L.prefix.length), wing: L.wing || null, label: L.label || null };
+      if (c.indexOf(L.prefix) === 0) return { buildingId: L.building, room: (L.wingLetter || "") + c.slice(L.prefix.length), wing: L.wing || null, label: L.label || null };
     }
     return { buildingId: null, room: c, wing: null, label: null };
   }

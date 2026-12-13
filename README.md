@@ -9,8 +9,10 @@ announcements on the student board.
 
 > **Data status.** All 24 building positions were checked on campus by the team (Oct 2026).
 > Real room lists, read from the escape-plan signs the team photographed (Dec 2026), cover
-> the Student Center (floors 2–6), the M Building (floors 2–3) and 6.9호관 (Buildings 6 and 9,
-> floors 2–7); see [docs/floorplans](docs/floorplans/README.md). Other buildings still use
+> the Student Center (floors 2–6), the M Building (floors 2–3), 6.9호관 (Buildings 6 and 9,
+> floors 2–7), the 60th Anniversary Hall (floors 1, 3, 5, 7, 8 and 12) and the South wing of
+> Building 5 (floors 1 and 3): the buildings where ISE and IBT classes take place and where
+> their professors have offices; see [docs/floorplans](docs/floorplans/README.md). Other buildings still use
 > *sample data* (marked in the app). The student board is connected to the team's Google Sheet
 > (see [docs/BOARD_SETUP.md](docs/BOARD_SETUP.md)): posts are shared between everyone using the app.
 
@@ -59,14 +61,15 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
   major and year. Times follow Inha's periods: period 1 starts at 9:00, each period is 30 minutes.
 - **Campus map** with English labels for all 24 places (satellite view, no API key).
 - **Floor directory** with a room filter (S2).
-- **Find a room inside** (6호관, 9호관, 7호관 Student Center, M Building): pick a floor and a room
+- **Find a room inside** (6호관, 9호관, 7호관 Student Center, M Building, 60th Anniversary Hall,
+  Building 5 South wing): pick a floor and a room
   (or type `326`, `6-326`, `432a`), and the app shows **the team's photo of that floor's
   escape-plan sign** with the way drawn on it: from the nearest stairs (or the lift, with *Avoid
   stairs*) along the corridors to the room, which is highlighted. Steps say what to do: "Go up to
   the 3rd floor by the stairs beside 6-327 (west exit)", "Turn right and walk about 10 m",
   "Room 326 is on your right". Choose other stairs in the list or tap them on the map; zoom with
   + / − or see the whole floor. A course room (`6-326`, `M-224`) and the directory's **Map**
-  button open it directly. 13 floor photos, 384 rooms placed by hand on the photos
+  button open it directly. 21 floor photos, 583 rooms placed by hand on the photos
   (`data/indoor.js`, made by `tools/indoor/`); rooms the signs do not show say so, and the 9-4xx
   rooms (blurry photo) are marked as placed from the floor below. Works offline once opened.
 - **Walk there**: the route is drawn **inside InhaAssist** from your location or from any other

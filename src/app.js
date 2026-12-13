@@ -2,7 +2,7 @@
 (function () {
   // Build number of index.html / styles.css / scripts. If a browser cache hands us an older
   // styles.css than this script, load the matching one (otherwise new screens show unstyled).
-  var BUILD = "20";
+  var BUILD = "21";
   (function cssGuard() {
     try {
       var have = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
@@ -555,6 +555,7 @@
     selectBuilding(b);
     roomGoal = { bid: b.id, room: room };
     var found = S.findRoom(b, room);
+    if (found) room = found.room.number; // "307" -> "S307" in Building #5
     var floor = S.floorFromRoom(room);
     var floorText = floor === null ? "" : (String(floor).charAt(0) === "B" ? "basement " + floor : "Floor " + floor);
     var inside = IN && ID ? IN.locate(ID, b.id, room) : null;

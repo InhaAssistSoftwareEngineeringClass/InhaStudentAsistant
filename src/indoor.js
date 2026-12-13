@@ -190,6 +190,7 @@
 
   function startText(ex, floor) {
     var f = floor ? "the " + ordinal(floor) + " floor" : "this floor";
+    if (floor === 1 && (ex.kind === "lift" || ex.kind === "stairs")) return "Start at the " + lower(ex.label) + " on the 1st floor.";
     if (ex.kind === "lift") return "Take the lift to " + f + ".";
     if (ex.kind === "stairs") return "Go up to " + f + " by the " + lower(ex.label) + ".";
     if (ex.kind === "sign") return "Start at the escape-plan sign on " + f + " (the one marked 현위치).";

@@ -114,7 +114,7 @@ await check("S2-AC1 View Directory shows floor-by-floor English list", async () 
   await search("60th Anniversary");
   await page.click("[data-testid=view-directory]");
   const floors = await page.$$eval("[data-testid=floor-list] > li", (els) => els.map((e) => e.dataset.floor));
-  expectEq(floors.join(","), "1,2,3,4", "floors");
+  expectEq(floors.join(","), "1,3,5,7,8,12", "floors");
   await page.screenshot({ path: path.join(out, "s2-ac1-directory.png"), fullPage: true });
 });
 
@@ -248,6 +248,26 @@ await check("Professor office: card shows office, floor, phone and email; 'Show 
   expectEq(await page.textContent("[data-testid=po-room]"), "Not listed", "no office");
   expectEq(await page.isHidden("[data-testid=po-show]"), true, "no way to show");
   expectEq(await page.getAttribute("[data-testid=po-mail]", "href"), "mailto:NeuroVolt@inha.ac.kr", "email");
+});
+
+await check("New buildings: room 60주년-808 and Victoria Kim's office 5S135C open their floor maps", async () => {
+  await search("60주년-808");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B60", "60th Anniversary Hall pinned");
+  let msg = await page.textContent("[data-testid=message]");
+  if (!/Room 808 is on Floor 8/.test(msg)) throw new Error("message: " + msg);
+  expectEq(await page.isVisible("[data-testid=indoor]"), true, "floor map of the 8th floor");
+  await page.locator("[data-testid=indoor]").screenshot({ path: path.join(out, "f26-b60-808.png") });
+  await search("Victoria Kim");
+  if ((await page.textContent("[data-testid=prof-name]")) !== "Victoria Kim") await page.click("[data-testid=choices] .course-row >> text=Victoria Kim");
+  expectEq(await page.textContent("[data-testid=po-room]"), "5S135C", "office");
+  const where = await page.textContent("[data-testid=po-where]");
+  if (!/Building #5, South wing · Floor 1/.test(where)) throw new Error("where: " + where);
+  await page.click("[data-testid=po-show]");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B5", "Building 5 pinned");
+  msg = await page.textContent("[data-testid=message]");
+  if (!/Room S135C is on Floor 1/.test(msg)) throw new Error("message: " + msg);
+  expectEq(await page.isVisible("[data-testid=indoor]"), true, "floor map of the South wing");
+  await page.locator("[data-testid=indoor]").screenshot({ path: path.join(out, "f27-b5-s135c.png") });
 });
 
 await check("'mehdi' lists both professors; 'software' lists matching courses", async () => {
