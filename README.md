@@ -9,8 +9,11 @@ announcements on the student board.
 
 > **Data status.** All 24 building positions were checked on campus by the team (Oct 2026).
 > Real room lists, read from the escape-plan signs the team photographed (Dec 2026), cover
-> the Student Center (floors 2–6), the M Building (floors 2–3) and 6.9호관 (Buildings 6 and 9,
-> floors 2–7); see [docs/floorplans](docs/floorplans/README.md). Other buildings still use
+> the Student Center (floors 2–6), the M Building (floors 2–3), 6.9호관 (Buildings 6 and 9,
+> floors 2–7), the 60th Anniversary Hall (all 14 floors), the South wing of Building 5 (floors 1
+> and 3) and Jungseok Library (floors 1–5, as reading areas): the buildings where ISE and IBT
+> classes take place, their professors' offices and the library; see
+> [docs/floorplans](docs/floorplans/README.md). Other buildings still use
 > *sample data* (marked in the app). The student board is connected to the team's Google Sheet
 > (see [docs/BOARD_SETUP.md](docs/BOARD_SETUP.md)): posts are shared between everyone using the app.
 
@@ -39,7 +42,7 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
 | Tab | What is on it |
 |---|---|
 | **Campus** | Search buildings and rooms, map, building card, floor directory, walking routes and live navigation, saved places, "Meet me here" links, door signs with a QR code |
-| **Courses** | ISE and IBT courses and professors: search, course card, free classrooms, full list by major and year |
+| **Courses** | ISE and IBT courses and professors: search, course card, build my timetable, free classrooms, full list by major and year |
 | **Schedule** | Next class, class reminders, assignments and exams, attendance, your week (list or grid), GPA calculator, share your timetable, free time with friends, add a class |
 | **Board** | Announcements from students: housing, questions, lost & found, events; with an Inha account: photos, replies, edit and delete |
 
@@ -59,14 +62,15 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
   major and year. Times follow Inha's periods: period 1 starts at 9:00, each period is 30 minutes.
 - **Campus map** with English labels for all 24 places (satellite view, no API key).
 - **Floor directory** with a room filter (S2).
-- **Find a room inside** (6호관, 9호관, 7호관 Student Center, M Building): pick a floor and a room
+- **Find a room inside** (6호관, 9호관, 7호관 Student Center, M Building, 60th Anniversary Hall,
+  Building 5 South wing, Jungseok Library): pick a floor and a room
   (or type `326`, `6-326`, `432a`), and the app shows **the team's photo of that floor's
   escape-plan sign** with the way drawn on it: from the nearest stairs (or the lift, with *Avoid
   stairs*) along the corridors to the room, which is highlighted. Steps say what to do: "Go up to
   the 3rd floor by the stairs beside 6-327 (west exit)", "Turn right and walk about 10 m",
   "Room 326 is on your right". Choose other stairs in the list or tap them on the map; zoom with
   + / − or see the whole floor. A course room (`6-326`, `M-224`) and the directory's **Map**
-  button open it directly. 13 floor photos, 384 rooms placed by hand on the photos
+  button open it directly. 34 floor photos, 753 rooms and reading areas placed by hand on the photos
   (`data/indoor.js`, made by `tools/indoor/`); rooms the signs do not show say so, and the 9-4xx
   rooms (blurry photo) are marked as placed from the floor below. Works offline once opened.
 - **Walk there**: the route is drawn **inside InhaAssist** from your location or from any other
@@ -106,6 +110,18 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
 - **Share my timetable** as a link or QR code. The timetable is encoded inside the link (nothing
   is uploaded). A friend who opens it can **compare free time** ("12:00–13:30 · both free for
   1 h 30 min") or copy the classes into their own *My classes*.
+- **Professor offices** (Courses tab): each professor's card shows the office room with its building
+  and floor, a *Show the way to the office* button (opens the room, with the way inside where we
+  have the floor photo), and *Call* / *Email* buttons. From the SGCS faculty pages, Dec 2026
+  (`data/professors.js`); offices of lecturers are not in the app yet.
+- **Build my timetable** (Courses tab): choose your major, year, credits (for example 15 to 18),
+  the days you can come and your hours, and tick the courses you already passed. The app suggests
+  up to three timetables with no clashes: required courses of your year first, then required
+  courses of earlier years you have not taken, foundation courses, then electives; among equal
+  choices, fewer days on campus and shorter gaps win. Courses more than one year ahead are left out.
+  Classes already in *My classes* can stay in every plan. One tap adds a plan to *My classes*. If
+  the credits do not fit your times, it shows the closest plan and says how many credits fit.
+  It does not know prerequisites or graduation rules (`src/planner.js`).
 - **Free classrooms** (Courses tab): pick a day and time (or *Now*) to see rooms with no ISE/IBT
   class then, and until when they stay free. Based on our two majors' timetable only.
 - **Student board** (Board tab): students post housing (flat or roommate), questions, lost &
@@ -234,6 +250,8 @@ without a position yet show "Map position not added yet" and no pin.
 | `src/reminders.js` | Which class is due for a reminder; calendar (.ics) file |
 | `src/nav.js` | Live walking guidance: position on the route, next turn, voice sentences |
 | `src/timetable.js` | Clashes, grid lanes, free time together, free classrooms, share links |
+| `data/professors.js` | Professor offices, phones and emails (SGCS faculty pages, Dec 2026) |
+| `src/planner.js` | Build my timetable: course priorities, search for timetables with no clashes inside the chosen days, hours and credits |
 | `src/voice.js`, `src/weather.js` | Voice search (spoken words to a search) and the weather tip from the forecast |
 | `src/campuslife.js` | Meet-me and building links, attendance limit, deadline countdowns and reminders, GPA (4.5 scale), class in progress |
 | `src/cloud.js`, `src/cloud-client.js`, `data/cloud-config.js` | Accounts: Inha-email rule, profiles, replies, photo sizes, sync merge (no DOM); the Supabase connection and an in-browser demo; the project address |

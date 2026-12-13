@@ -12,7 +12,7 @@
  *
  * Room codes (assumed, see LOCATIONS): "60주년-511" 60th Anniversary Hall 511,
  * "M-224" M Building = Center for Continuing Education (#15) room 224 (confirmed by the team), "6-326" Building #6 326, "9-203" Building #9 203,
- * "5E116A" Building #5 East wing 116A, "CEL0(WEB)" online class.
+ * "5E116A" Building #5 East wing room E116A (Building #5 rooms keep their wing letter), "CEL0(WEB)" online class.
  */
 (function (root) {
   var PERIODS = { firstStart: "09:00", minutes: 30 };
@@ -23,7 +23,7 @@
     { prefix: "M-", building: "CCE", label: "M Building (Continuing Education)" },   // M Building = Center for Continuing Education (#15)
     { prefix: "6-", building: "B6" },
     { prefix: "9-", building: "B9" },
-    { prefix: "5E", building: "B5", wing: "East wing (5동)" }
+    { prefix: "5E", building: "B5", wing: "East wing (5동)", wingLetter: "E" }
   ];
 
   var MAJORS = {

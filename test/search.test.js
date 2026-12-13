@@ -52,7 +52,7 @@ test("S1: ambiguous query 'Building' returns a list to choose from", () => {
 // ---------- S2: floor directory ----------
 test("S2-AC1: directory lists floors bottom-to-top, every room has an English name", () => {
   const floors = filterDirectory(byId("B60"), "");
-  assert.deepEqual(floors.map((f) => f.floor), [1, 2, 3, 4]);
+  assert.deepEqual(floors.map((f) => f.floor), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
   for (const f of floors) for (const r of f.rooms) assert.match(r.nameEn, /[A-Za-z]/);
 });
 
@@ -68,8 +68,8 @@ test("S2-AC2: filter with no match returns an empty list", () => {
 });
 
 test("S2 rule: building without floor data has no directory", () => {
-  assert.equal(hasDirectory(byId("LIB")), false);
-  assert.deepEqual(filterDirectory(byId("LIB"), ""), []);
+  assert.equal(hasDirectory(byId("B4")), false);
+  assert.deepEqual(filterDirectory(byId("B4"), ""), []);
 });
 
 // ---------- data integrity ----------
@@ -162,7 +162,7 @@ const S = require("../src/search.js");
 test("Schedule line: building + room in many timetable formats", () => {
   const cases = [
     ["60주년기념관 302", "B60", "302"], ["60주년기념관302", "B60", "302"], ["60주년기념관-302", "B60", "302"],
-    ["2남301", "B2", "301"], ["2남 301", "B2", "301"], ["5동-305", "B5", "305"],
+    ["2남301", "B2", "301"], ["2남 301", "B2", "301"], ["5동-305", "B5", "E305"],
     ["하이테크센터 232", "HT", "232"], ["Hi-Tech 232", "HT", "232"],
     ["60th Anniversary Hall 302", "B60", "302"], ["Center for Continuing Education 221", "CCE", "221"],
     ["김현태 인하드림센터 502B", "DREAM", "502B"], ["본관 204호", "MAIN", "204"]

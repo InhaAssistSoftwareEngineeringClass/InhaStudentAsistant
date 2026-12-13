@@ -194,7 +194,23 @@
     // its words), not just appear inside one ("IS" in "Tennis"), and be the clear best.
     var sg = suggestBuildings(m[1], buildings, 2);
     if (!sg.length || sg[0].score < WORDS || (sg[1] && sg[1].score === sg[0].score)) return null;
-    return { building: sg[0].building, room: m[2].toUpperCase() };
+    var room = m[2].toUpperCase();
+    // Buildings whose wings number their rooms separately (Building #5): keep the wing as a letter,
+    // "5S307" / "5남 307" / "5호관 남관 307" -> "S307", "5E116A" -> "E116A".
+    if (sg[0].building.wingRooms && /^\d/.test(room)) {
+      var w = wingOf(m[1]);
+      if (w) room = w + room;
+    }
+    return { building: sg[0].building, room: room };
+  }
+
+  var WING_KO = { "동": "E", "남": "S", "서": "W", "북": "N" };
+  function wingOf(text) {
+    var t = String(text || "").trim().replace(/관$/, "");
+    var latin = t.match(/\d\s*([ESNW])$/i);
+    if (latin) return latin[1].toUpperCase();
+    var ko = t.charAt(t.length - 1);
+    return WING_KO[ko] || null;
   }
 
   // Korean room numbers usually start with the floor: 302 -> 3, 1205 -> 12,
@@ -212,13 +228,17 @@
   function findRoom(building, room) {
     if (!hasDirectory(building)) return null;
     var want = normalize(room);
+    var byWing = [];
     for (var i = 0; i < building.floors.length; i++) {
       var f = building.floors[i];
       for (var j = 0; j < f.rooms.length; j++) {
-        if (normalize(f.rooms[j].number) === want) return { floor: f.floor, room: f.rooms[j] };
+        var n = normalize(f.rooms[j].number);
+        if (n === want) return { floor: f.floor, room: f.rooms[j] };
+        // "307" in a building whose rooms carry a wing letter ("S307"): use it when only one wing has it
+        if (building.wingRooms && n.slice(1) === want && /^[eswn]$/.test(n.charAt(0))) byWing.push({ floor: f.floor, room: f.rooms[j] });
       }
     }
-    return null;
+    return byWing.length === 1 ? byWing[0] : null;
   }
 
   // ---------- Directions ----------

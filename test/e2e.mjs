@@ -114,7 +114,7 @@ await check("S2-AC1 View Directory shows floor-by-floor English list", async () 
   await search("60th Anniversary");
   await page.click("[data-testid=view-directory]");
   const floors = await page.$$eval("[data-testid=floor-list] > li", (els) => els.map((e) => e.dataset.floor));
-  expectEq(floors.join(","), "1,2,3,4", "floors");
+  expectEq(floors.join(","), "1,2,3,4,5,6,7,8,9,10,11,12,13,14", "floors");
   await page.screenshot({ path: path.join(out, "s2-ac1-directory.png"), fullPage: true });
 });
 
@@ -128,7 +128,7 @@ await check("S2-AC2 filter '302' shows only room 302 on floor 3", async () => {
 });
 
 await check("S2 rule: building without floor data shows disabled button", async () => {
-  await search("Library");
+  await search("Bomi Hall");
   expectEq(await page.isDisabled("[data-testid=view-directory]"), true, "disabled");
   expectEq((await page.textContent("[data-testid=view-directory]")).trim(), "Data unavailable for this building", "label");
   await page.screenshot({ path: path.join(out, "s2-rule-no-data.png") });
@@ -220,6 +220,69 @@ await check("Professor 'kabir' opens the professor with all his courses", async 
   if (n < 6) throw new Error("courses listed: " + n);
   await page.click("[data-testid=prof-courses] .course-row >> nth=0");
   expectEq(await page.isVisible("[data-testid=course-card]"), true, "course opens from professor");
+});
+
+await check("Professor office: card shows office, floor, phone and email; 'Show the way' opens the room inside Building 6", async () => {
+  await search("pirahandeh");
+  expectEq(await page.textContent("[data-testid=prof-name]"), "MEHDI PIRAHANDEH", "name");
+  expectEq(await page.isVisible("[data-testid=prof-office]"), true, "office box");
+  expectEq(await page.textContent("[data-testid=po-room]"), "6-708", "office room");
+  const where = await page.textContent("[data-testid=po-where]");
+  if (!/Floor 7$/.test(where)) throw new Error("where: " + where);
+  expectEq(await page.getAttribute("[data-testid=po-call]", "href"), "tel:+82328609045", "phone link");
+  expectEq(await page.getAttribute("[data-testid=po-mail]", "href"), "mailto:mehdi@inha.ac.kr", "email link");
+  await page.locator("[data-testid=prof-card]").screenshot({ path: path.join(out, "f25-professor-office.png") });
+  await page.click("[data-testid=po-show]");
+  expectEq(await page.isVisible("[data-testid=tab-campus]"), true, "Campus tab");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B6", "Building 6 pinned");
+  const msg = await page.textContent("[data-testid=message]");
+  if (!/Room 708 is on Floor 7/.test(msg)) throw new Error("message: " + msg);
+  expectEq(await page.isVisible("[data-testid=indoor]"), true, "way inside on the floor photo");
+  // A course card names the office next to the professor
+  await search("ISE4133");
+  const profs = await page.textContent("#course-profs");
+  if (!/\(office /.test(profs) && !/정민오/.test(profs)) throw new Error("profs: " + profs);
+  // Faculty with no office listed: email only, no way to show
+  await search("Gyutae Kim");
+  if ((await page.textContent("[data-testid=prof-name]")) !== "Gyutae Kim") await page.click("[data-testid=choices] .course-row >> text=Gyutae Kim");
+  expectEq(await page.textContent("[data-testid=po-room]"), "Not listed", "no office");
+  expectEq(await page.isHidden("[data-testid=po-show]"), true, "no way to show");
+  expectEq(await page.getAttribute("[data-testid=po-mail]", "href"), "mailto:NeuroVolt@inha.ac.kr", "email");
+});
+
+await check("New buildings: room 60주년-808 and Victoria Kim's office 5S135C open their floor maps", async () => {
+  await search("60주년-808");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B60", "60th Anniversary Hall pinned");
+  let msg = await page.textContent("[data-testid=message]");
+  if (!/Room 808 is on Floor 8/.test(msg)) throw new Error("message: " + msg);
+  expectEq(await page.isVisible("[data-testid=indoor]"), true, "floor map of the 8th floor");
+  await page.locator("[data-testid=indoor]").screenshot({ path: path.join(out, "f26-b60-808.png") });
+  await search("Victoria Kim");
+  if ((await page.textContent("[data-testid=prof-name]")) !== "Victoria Kim") await page.click("[data-testid=choices] .course-row >> text=Victoria Kim");
+  expectEq(await page.textContent("[data-testid=po-room]"), "5S135C", "office");
+  const where = await page.textContent("[data-testid=po-where]");
+  if (!/Building #5, South wing · Floor 1/.test(where)) throw new Error("where: " + where);
+  await page.click("[data-testid=po-show]");
+  expectEq(await page.getAttribute("[data-testid=map]", "data-pinned"), "B5", "Building 5 pinned");
+  msg = await page.textContent("[data-testid=message]");
+  if (!/Room S135C is on Floor 1/.test(msg)) throw new Error("message: " + msg);
+  expectEq(await page.isVisible("[data-testid=indoor]"), true, "floor map of the South wing");
+  await page.locator("[data-testid=indoor]").screenshot({ path: path.join(out, "f27-b5-s135c.png") });
+});
+
+await check("Library: floors 1–5 list reading areas; an area opens on the floor map with the way from the stairs", async () => {
+  await search("Library");
+  await page.click("[data-testid=view-directory]");
+  const floors = await page.$$eval("[data-testid=floor-list] > li", (els) => els.map((e) => e.dataset.floor));
+  expectEq(floors.join(","), "1,2,3,4,5", "floors");
+  const name = await page.textContent("[data-testid=floor-list] li[data-room='3W'] .room-name");
+  if (!/Reading area \(west\)/.test(name)) throw new Error("3W: " + name);
+  await page.click("[data-testid=floor-list] li[data-room='3W'] button");
+  expectEq(await page.isVisible("[data-testid=indoor]"), true, "floor map");
+  expectEq((await page.textContent("#indoor-title")).trim(), "Reading area (west)", "title");
+  const last = await page.locator("[data-testid=indoor-steps] li").last().textContent();
+  if (!/Reading area \(west\) is on your (left|right)|Reading area \(west\) is ahead/.test(last)) throw new Error("last step: " + last);
+  await page.locator("[data-testid=indoor]").screenshot({ path: path.join(out, "f28-library-3w.png") });
 });
 
 await check("'mehdi' lists both professors; 'software' lists matching courses", async () => {
@@ -321,8 +384,8 @@ await check("Inside: avoid stairs uses the lift on 7호관 6F; buildings without
   if (!/^🛗/.test((await page.textContent("[data-testid=indoor-from] option:checked")).trim())) throw new Error("not the lift");
   if (!/Take the lift to the 6th floor/.test(await page.textContent("[data-testid=indoor-steps] li"))) throw new Error("lift step");
   await page.uncheck("[data-testid=avoid-stairs]");
-  await search("Library");
-  expectEq(await page.isHidden("[data-testid=inside]"), true, "no picker for the Library");
+  await search("Bomi Hall");
+  expectEq(await page.isHidden("[data-testid=inside]"), true, "no picker for Bomi Hall (Building 4)");
   expectEq(await page.isHidden("[data-testid=indoor]"), true, "inside view closed");
 });
 
@@ -701,6 +764,56 @@ await check("Free classrooms: Wednesday 14:00 lists free rooms, not 6-326 (Opera
   expectEq(await page.isVisible("[data-testid=tab-campus]"), true, "opens the room on the map");
 });
 
+await check("Build my timetable: Year 2 ISE, 15–18 credits, Mon–Thu 9–18, one passed course; plans with no clashes; add one", async () => {
+  const p = await freshPage();
+  await p.goto(url);
+  await p.click("[data-testid=tabbtn-courses]");
+  await p.click("#planner > summary");
+  await p.selectOption("[data-testid=pl-major]", "ISE");
+  await p.selectOption("[data-testid=pl-year]", "2");
+  await p.selectOption("[data-testid=pl-min]", "15");
+  await p.selectOption("[data-testid=pl-max]", "18");
+  await p.click("#pl-days >> text=Fri");                       // no classes on Friday
+  expectEq(await p.getAttribute("#pl-days >> text=Fri", "aria-pressed"), "false", "Friday off");
+  await p.click("#pl-taken-box > summary");
+  await p.check("#pl-taken input[value=GEB1109]");             // English Communication already passed
+  expectEq((await p.textContent("#pl-taken-count")).trim(), "(1 ticked)", "taken count");
+  await p.click("[data-testid=pl-go]");
+  const msg = await p.textContent("[data-testid=pl-msg]");
+  if (!/^\d timetables? with no clashes/.test(msg) || !/Left out: 1 you passed/.test(msg)) throw new Error("msg: " + msg);
+  const plans = p.locator("[data-testid=pl-plan]");
+  const n = await plans.count();
+  if (n < 1 || n > 3) throw new Error("plans: " + n);
+  const first = await plans.nth(0).textContent();
+  if (/GEB1109/.test(first)) throw new Error("passed course suggested");
+  if (/\bFri \d/.test(first)) throw new Error("class on Friday: " + first);
+  const cr = parseInt(await plans.nth(0).locator(".pl-cr").textContent(), 10);
+  if (cr < 15 || cr > 18) throw new Error("credits " + cr);
+  await p.locator("[data-testid=pl-plan] >> nth=0").screenshot({ path: path.join(out, "f24-timetable-plan.png") });
+  const courses = await plans.nth(0).locator(".pl-courses > li").count();
+  await plans.nth(0).locator("[data-testid=pl-add]").click();
+  const note = await plans.nth(0).locator(".pl-actions .note-small").textContent();
+  expectEq(note, "Added " + courses + " courses to My classes.", "added note");
+  await plans.nth(0).locator("[data-testid=pl-open]").click();
+  expectEq(await p.isVisible("[data-testid=tab-schedule]"), true, "opens the Schedule tab");
+  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem("inhaassist.classes")));
+  expectEq(new Set(saved.map((c) => c.id)).size, saved.length, "every class has its own id");
+  expectEq(new Set(saved.map((c) => c.courseId)).size, courses, "all plan courses saved");
+  // Asking again keeps those classes and does not suggest them twice
+  await p.click("[data-testid=tabbtn-courses]");
+  await p.click("[data-testid=pl-go]");
+  const again = await p.locator("[data-testid=pl-plan] >> nth=0").textContent();
+  if (!/already in My classes/.test(again)) throw new Error("kept classes not shown");
+  // Too little time: Tue and Thu 10–16 cannot hold 15 credits
+  await p.click("#pl-keep");
+  for (const d of ["Mon", "Wed", "Thu"]) await p.click("#pl-days >> text=" + d);   // only Tue left
+  await p.fill("[data-testid=pl-from]", "10:00"); await p.fill("[data-testid=pl-to]", "16:00");
+  await p.click("[data-testid=pl-go]");
+  const warn = await p.textContent("[data-testid=pl-msg]");
+  if (!/^(Only \d+ credits fit Tue, 10:00–16:00, not 15|No course of your major fits Tue)/.test(warn)) throw new Error("warn: " + warn);
+  await p.close();
+});
+
 await check("Board (demo mode): sample posts, category filter, private info refused, new post on this phone", async () => {
   await tab("board");
   const st = await page.textContent("[data-testid=bd-status]");
@@ -724,6 +837,17 @@ await check("Board (demo mode): sample posts, category filter, private info refu
   const first = await page.textContent("#bd-list .bd-post >> nth=0");
   if (!/Room for rent near the main gate/.test(first) || !/Only on this phone/.test(first) || !/Test <b>user<\/b>/.test(first)) throw new Error("post: " + first);
   expectEq(await page.locator("#bd-list b").count(), 0, "name shown as text, not HTML");
+  // A post whose category is not chosen goes to Other, not Housing
+  await page.click("[data-testid=bd-new]");
+  expectEq(await page.inputValue("[data-testid=bd-cat]"), "other", "category starts at Other");
+  await page.fill("[data-testid=bd-title]", "Anyone going to the library tonight?");
+  await page.fill("[data-testid=bd-body]", "Looking for a study partner for the Software Engineering final.");
+  await page.click("[data-testid=bd-submit]");
+  await page.click("#bd-cats >> text=Other");
+  if (!/library tonight/.test(await page.textContent("#bd-list"))) throw new Error("not under Other");
+  await page.click("#bd-cats >> text=Housing");
+  if (/library tonight/.test(await page.textContent("#bd-list"))) throw new Error("listed under Housing");
+  await page.click("#bd-cats >> text=All");
   await page.screenshot({ path: path.join(out, "f14-board.png"), fullPage: true });
 });
 

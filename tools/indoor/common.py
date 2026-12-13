@@ -11,7 +11,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DOCS = {"B6-B9-2F": "B6-B9-2F", "B6-B9-3F": "B6-B9-3F", "B6-B9-4F": "B6-B9-4F", "B6-B9-5F": "B6-B9-5F",
         "B6-B9-6F": "B6-B9-6F", "B6-7F": "B6-7F", "B7-2F": "B7-student-center-2F", "B7-3F": "B7-student-center-3F",
         "B7-4F": "B7-student-center-4F", "B7-5F": "B7-student-center-5F", "B7-6F": "B7-student-center-6F-zoneC",
-        "CCE-2F": "CCE-M-building-2F", "CCE-3F": "CCE-M-building-3F"}
+        "CCE-2F": "CCE-M-building-2F", "CCE-3F": "CCE-M-building-3F",
+        "B60-1F": "B60-60th-anniversary-1F", "B60-3F": "B60-60th-anniversary-3F", "B60-5F": "B60-60th-anniversary-5F", "B60-7F": "B60-60th-anniversary-7F", "B60-8F": "B60-60th-anniversary-8F", "B60-12F": "B60-60th-anniversary-12F", "B5-1F": "B5-1F-south-wing-board", "B5S-3F": "B5-south-wing-3F",
+        "B60-2F": "B60-60th-anniversary-2F", "B60-4F": "B60-60th-anniversary-4F", "B60-6F": "B60-60th-anniversary-6F", "B60-9F": "B60-60th-anniversary-9F", "B60-10F": "B60-60th-anniversary-10F", "B60-11F": "B60-60th-anniversary-11F", "B60-13F": "B60-60th-anniversary-13F", "B60-14F": "B60-60th-anniversary-14F", "LIB-1F": "LIB-jungseok-library-1F", "LIB-2F": "LIB-jungseok-library-2F", "LIB-3F": "LIB-jungseok-library-3F", "LIB-4F": "LIB-jungseok-library-4F", "LIB-5F": "LIB-jungseok-library-5F"}
 
 def docs_path(key):
     return os.path.join(ROOT, "docs", "floorplans", DOCS[key] + ".jpg")
