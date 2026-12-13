@@ -23,7 +23,7 @@ with `tools/indoor/check.py`, then run `build.py` and `npm test`.
 The new photos (2026-12-12) are full photos reduced to 1200 × 1600; the floor maps were cut from
 the full-size originals (`INDOOR_ORIGINALS`, see `tools/indoor/common.py`).
 
-Building 5 rooms keep their wing letter (`S116` = 5남 116, as on the faculty pages: "5S116"),
+Building 5 rooms keep their wing letter (`S135C` = 5남 135C, as on the faculty pages: "5S135C"),
 because every wing numbers its rooms from 101. In Building 5 only the floors with ISE/IBT
 professors' offices were added (the South wing's 2nd, 4th and 5th floors were photographed too).
 
