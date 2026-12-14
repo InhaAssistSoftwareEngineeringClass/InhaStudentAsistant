@@ -7,8 +7,8 @@ Section 3 of the team report. Rows marked ★ are the minimum set for the report
 - Owners follow the division of work in the report: **Zikrilloh** owns search, the map, walking
   routes and live navigation, the student board, timetable sharing, free time and free
   classrooms, and the campus-life extras; **Tuymurod** owns the floor directory and the way
-  inside, courses and My classes, reminders, accounts and privacy, Build my timetable and
-  professor offices.
+  inside, courses and My classes, reminders, accounts and privacy, Build my timetable,
+  professor offices, and the laptop layout and phone home (Popular places).
 - Use the live site (https://inhaassistsoftwareengineeringclass.github.io/InhaStudentAsistant/)
   or run `python3 -m http.server 8000` and open http://localhost:8000. Use phone width, or a real phone.
 - Write the date, device and browser at the top of your table. "Result" = what you saw.
@@ -53,7 +53,7 @@ Tester for Tuymurod's features: **Zikrilloh** · Date: ______ · Device/browser:
 | # | Feature (owner: Tuymurod) | Steps | Expected | Result |
 |---|---|---|---|---|
 | T1 ★ | Floor directory | Search `60th Anniversary Hall` → View Directory → filter `302` | Only room 302 and its floor | |
-| T2 ★ | ⚠ Building without data | Open Library | Button disabled: "Data unavailable for this building" | |
+| T2 ★ | ⚠ Building without data | Search `Bomi Hall` | Button disabled: "Data unavailable for this building" (the Library now has its reading areas) | |
 | T3 ★ | Course search | Courses tab, search `ISE4133` | Software Engineering card: times, room M-224 | |
 | T4 | Professor search | Courses tab, search `kabir` | Professor card with their courses | |
 | T5 | Add a class by suggestion | Schedule → Add a class → type `operat`, pick it | Day, times, room filled in; "Add all 2 class times" adds both | |
@@ -79,6 +79,8 @@ Tester for Tuymurod's features: **Zikrilloh** · Date: ______ · Device/browser:
 | T25 ★ | Professor office | Courses → search `pirahandeh` | Card shows office 6-708, Building #6 · Floor 7, Call and Email buttons | |
 | T26 | The way to the office | On that card → Show the way to the office | Campus tab: Building #6, "Room 708 is on Floor 7", floor map with the way from the stairs | |
 | T27 | ⚠ No office listed | Courses → search `Gyutae Kim` | Office "Not listed", no Show the way button, Email still works | |
+| T28 ★ | Laptop layout | Open the live site on a laptop (window 1024 px or wider) → switch Campus, Courses, Schedule, Board → search `6-326` | The map stays on the left on every tab, tabs and the next class are in the header; the floor map of 326 opens on the right; no sideways scrolling. Make the window narrow: the phone layout returns | |
+| T29 | Popular places | Phone, Campus tab before searching → tap Library under Popular | The map is tall until a place is chosen; Library opens and moves to Recent | |
 
 ## Problems found and fixes
 
