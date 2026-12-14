@@ -30,7 +30,7 @@
   --accent-fill: #0B2A5B;  /* selected chips and segments */
   --accent-fill-ink: #ffffff;
   --field-line: #C5CFDC;
-  --build: 23;           /* must match BUILD in src/app.js (stale-stylesheet guard) */
+  --build: 24;           /* must match BUILD in src/app.js (stale-stylesheet guard) */
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; } /* elements below set display, which would override hidden */
@@ -639,7 +639,7 @@ button.secondary, .star, .btn-link { border-color: var(--accent-ink); color: var
 /* Map labels as small signs */
 .leaflet-tooltip.bldg-label {
   display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px 2px 2px;
-  background: rgba(255,255,255,.95); color: var(--ink); border: 0; border-radius: 7px;
+  background: rgba(255,255,255,.95); color: #13213A; border: 0; border-radius: 7px;   /* dark text on the white sign, also in dark mode */
   font: 600 12px/1.2 var(--font); box-shadow: 0 1px 3px rgba(11,42,91,.35);
 }
 .leaflet-tooltip.bldg-label .no {
@@ -1032,3 +1032,57 @@ html[data-theme="dark"] .pl-plan { border-top-color: var(--signal); }
 .prof-office .btn-link { overflow-wrap: anywhere; text-align: center; }
 .prof-office #po-lab { margin-top: 8px; }
 .office-tag { color: var(--muted); font-size: .9em; }
+
+/* ---------- Phone home: a taller map until a place is chosen ---------- */
+@media (max-width: 1023px) {
+  #tab-campus:has(#building-card[hidden]) #map { height: clamp(300px, 52vh, 540px); height: clamp(300px, 52svh, 540px); }
+}
+
+/* ---------- Wide screens (laptops): map on the left, panel on the right, tabs in the header ---------- */
+.stage { display: none; }
+@media (min-width: 1024px) {
+  :root { --hdr-h: 68px; --panel-w: 480px; }
+  .top { position: sticky; top: 0; z-index: 3000; height: var(--hdr-h); padding: 0 20px; display: flex; align-items: center; }
+  .top-in { max-width: none; width: 100%; display: flex; align-items: center; gap: 14px; }
+  .brand { display: contents; }
+  .brand-mark { order: 0; width: 38px; height: 38px; }
+  .brand-text { order: 1; flex: none; }
+  .top h1 { font-size: 1.45rem; }
+  .tag { white-space: nowrap; font-size: .82rem; }
+  .top .tabbar {
+    order: 2; position: static; display: flex; gap: 4px; margin: 0 auto 0 14px; width: auto; transform: none;
+    background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0;
+  }
+  .top .tabbar button { flex-direction: row; gap: 8px; height: 42px; padding: 0 14px; border-radius: 999px; color: rgba(255,255,255,.78); font-size: .95rem; }
+  .top .tabbar button svg { width: 20px; height: 20px; padding: 0; background: none; }
+  .top .tabbar button:hover { background: rgba(255,255,255,.08); color: #fff; }
+  .top .tabbar button[aria-current="page"] { background: rgba(255,255,255,.16); color: #fff; }
+  .top .tabbar button[aria-current="page"] svg, html[data-theme="dark"] .top .tabbar button[aria-current="page"] svg { background: none; color: var(--signal); }
+  .top .tabbar button[aria-current="page"]::before { display: none; }
+  .top .tabbar .dot { top: 7px; left: 25px; }
+  .wx-tip { order: 3; margin: 0; max-width: 240px; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hdr-next { order: 4; flex: 0 1 auto; min-width: 0; width: auto; max-width: 440px; margin: 0; display: flex; align-items: center; gap: 10px; padding: 6px 12px; }
+  .hdr-next .nc-label { white-space: nowrap; }
+  .hdr-next .nc-main { min-width: 0; }
+  .hdr-next .nc-room { white-space: nowrap; }
+  #quick .chip-row > span:last-child { flex-wrap: wrap; }
+  #quick .chip-row { align-items: flex-start; overflow: visible; }
+  #quick .chip-label { padding-top: 8px; }
+  .wx { order: 5; }
+  #settings-btn { order: 6; }
+  .stage { display: block; position: fixed; z-index: 1; top: var(--hdr-h); left: 0; bottom: 0; right: calc(var(--panel-w) + 36px); padding: 16px 0 16px 20px; }
+  .stage .map-wrap { height: 100%; }
+  .stage #map { height: 100%; }
+  main { max-width: none; width: calc(var(--panel-w) + 36px); margin: 0 0 0 auto; padding: 16px 20px 32px 16px; }
+  .nav { left: 36px; right: auto; bottom: 32px; width: min(520px, calc(100% - var(--panel-w) - 100px)); margin: 0; border-radius: 14px; }
+  .toast { left: auto; right: 20px; top: calc(var(--hdr-h) + 10px); width: var(--panel-w); max-width: none; margin: 0; }
+}
+@media (min-width: 1024px) and (max-width: 1439px) {
+  .tag, .wx-tip { display: none; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .hdr-next { display: none; }   /* too narrow for the next class; the Schedule tab shows it */
+  .top .tabbar button { padding: 0 11px; }
+}
+@media (min-width: 1440px) { :root { --panel-w: 540px; } .hdr-next { max-width: 560px; } }
+.message:empty { min-height: 0; margin: 6px 0; }

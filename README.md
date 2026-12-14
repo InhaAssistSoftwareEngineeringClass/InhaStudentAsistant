@@ -37,7 +37,9 @@ and pins still work.
 
 ## Features
 
-The app has four tabs at the bottom (each has its own address: `#campus`, `#courses`, `#schedule`, `#board`):
+The app has four tabs at the bottom (each has its own address: `#campus`, `#courses`, `#schedule`, `#board`).
+On a laptop (1024 px and wider) the campus map stays on the left on every tab, the tab's page is on the right
+and the tabs move into the header.
 
 | Tab | What is on it |
 |---|---|
@@ -171,6 +173,8 @@ The app has four tabs at the bottom (each has its own address: `#campus`, `#cour
   again*.
 - **Dark mode and larger text** (gear button in the header): Auto (follows the phone), Light
   or Dark, and Normal or Large text. Saved on the phone and applied before the page draws.
+- **Popular places** on the Campus page (Library, Student Center, 60th Anniversary Hall,
+  Building 6, M Building) open with one tap; the map is taller until a place is chosen.
 - **Accounts (optional): sign in with your Inha Google account** (…@inha.edu), under ⚙. Then
   board posts carry your profile (name, major, country, languages) and up to 3 photos (shrunk
   on the phone to 1280 px before upload); you can edit or delete your own posts, reply to
